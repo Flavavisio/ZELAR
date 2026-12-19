@@ -3,6 +3,51 @@ import hashlib, hmac, json, os, sqlite3, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import secrets
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args):
+        return None
+
+def apply_settings(cfg,device,position,mode):
+    if cfg['devices'][device].get('model')!='lumi.motion.agl001':
+        raise ValueError()
+    walls={'wall':'1','left':'2','right':'3'}
+    if position not in (*walls,'ceiling') or mode not in ('1','3','5'):
+        raise ValueError()
+    if (mode=='5') != (position=='ceiling'):
+        raise ValueError()
+    resources=[dict(resourceId='14.49.85',value=mode)]
+    if position in walls:
+        resources.append(dict(resourceId='14.57.85',value=walls[position]))
+    payload=dict(intent='write.resource.device',data=[dict(subjectId=device,resources=resources)])
+    api=cfg['api']
+    headers=dict(accesstoken=cfg['token'],appid=api['appid'],keyid=api['keyid'],
+                 nonce=secrets.token_hex(12),time=str(int(time.time()*1000)))
+    fields='&'.join(f'{k}={headers[k]}' for k in sorted(headers))
+    headers['sign']=hashlib.md5((fields+api['appkey']).lower().encode()).hexdigest()
+    headers['Content-Type']='application/json'
+    req=Request('https://open-ger.aqara.com/v3.0/open/api',json.dumps(payload).encode(),headers)
+    with build_opener(NoRedirect).open(req,timeout=10) as response:
+        if json.load(response).get('code')!=0:
+            raise OSError()
+    return int(time.time()*1000)
+
+def installations(db,cfg):
+    result=[]
+    for device,s in cfg['devices'].items():
+        if s.get('model')!='lumi.motion.agl001':
+            continue
+        row=db.execute('SELECT position,mode,sent FROM setup WHERE device=?',(device,)).fetchone()
+        position,mode,sent=row or ('','',0)
+        def reported(resource):
+            val=db.execute('SELECT val FROM reports WHERE device=? AND resource=? AND stamp>=? ORDER BY stamp DESC,rowid DESC LIMIT 1',(device,resource,sent)).fetchone()
+            return val[0] if val else None
+        result.append(dict(device=device,room=s['room'],position=position,mode=mode,
+                           reported=reported('14.49.85'),wall=reported('14.57.85')))
+    return result
+
 def signature(headers, secret):
     fields = '&'.join(f'{k}={headers[k]}' for k in ('appkey','nonce','time','token'))
     return hashlib.md5((fields + secret).lower().encode()).hexdigest()
@@ -19,6 +64,7 @@ def verified(h, cfg):
 def database(path):
     db = sqlite3.connect(path)
     db.execute('CREATE TABLE IF NOT EXISTS reports(mid TEXT, device TEXT, resource TEXT, stamp INTEGER, val TEXT, PRIMARY KEY(mid,device,resource,stamp,val))')
+    db.execute("CREATE TABLE IF NOT EXISTS setup(device TEXT PRIMARY KEY, position TEXT, mode TEXT, sent INTEGER)")
     return db
 
 def receive(db, cfg, body):
@@ -66,7 +112,7 @@ def snapshot(db,cfg):
         for rid,stamp,val in db.execute('SELECT resource,stamp,val FROM reports WHERE device=? ORDER BY stamp DESC,rowid DESC LIMIT 20',(device,)):
             raw.append([room,rid,stamp,val[:80]])
     events.sort(key=lambda e:e['time'],reverse=True)
-    return dict(channels=channels,events=events[:30],raw=raw)
+    return dict(sensors=installations(db,cfg),enabled=bool(cfg.get('api')),channels=channels,events=events[:30],raw=raw)
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -93,7 +139,29 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
 
     def do_POST(self):
-        if self.path != '/aqara' or not verified(self.headers,config):
+        if self.path == '/api/setup':
+            admin=config.get('installer','')
+            if not config.get('api') or len(admin)<32 or admin in (config['viewer'],config['token']) or not hmac.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+admin).encode()):
+                return self.send(403,{})
+            try:
+                size=int(self.headers.get('Content-Length',0))
+                if not 0<size<=2048:
+                    raise ValueError()
+                data=json.loads(self.rfile.read(size))
+                args=data['device'],data['position'],data['mode']
+                sent=apply_settings(config,*args)
+                db=database(config['db'])
+                try:
+                    with db:
+                        db.execute('INSERT OR REPLACE INTO setup VALUES(?,?,?,?)',(*args,sent))
+                finally:
+                    db.close()
+            except (ValueError,TypeError,KeyError):
+                return self.send(400,{})
+            except (OSError,sqlite3.Error):
+                return self.send(502,{})
+            return self.send(200,{'accepted':True})
+        if self.path != '/aqara'  or not verified(self.headers,config):
             return self.send(403,{'code':1})
         try:
             size = int(self.headers.get('Content-Length',0))
