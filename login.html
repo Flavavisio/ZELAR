@@ -1,3 +1,292 @@
 <!doctype html>
-<html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Entrar — Zelar</title><link rel="stylesheet" href="styles.css"></head>
-<body data-page="login" class="auth-body"><div class="auth-layout"><aside class="auth-aside"><a class="brand light" href="index.html"><span class="brand-icon">✦</span> Zelar.</a><div class="auth-aside-center"><span class="eyebrow">CUIDAR É ESTAR PRESENTE</span><h1>Uma forma mais simples de acompanhar.</h1><p>Planta 2D, equipamentos e alertas num só lugar.</p></div><div class="aside-bottom">Zelar · Plataforma em desenvolvimento</div></aside><main class="auth-main"><div class="auth-panel"><a class="back-link" href="index.html">← Voltar ao início</a><div class="auth-mark">✦</div><h2>Bem-vindo ao Zelar</h2><p class="muted">Escolhe o perfil que pretendes experimentar.</p><div class="notice">Demonstração local, sem autenticação real. As credenciais são públicas e não devem ser usadas fora da demonstração. Não introduzir dados pessoais verdadeiros.</div><form id="loginForm" novalidate><label for="roleSelect">Perfil de acesso</label><select id="roleSelect" name="role" style="width:100%;height:47px;border:1px solid #dce7df;background:white;border-radius:10px;padding:0 13px"><option value="super">Superadministrador</option><option value="empresa">Empresa cuidadora</option><option value="familiar">Familiar</option></select><label for="email">Email de demonstração</label><input id="email" name="email" type="email" autocomplete="off" value="admin@demo.zelar.local" required><label for="password">Palavra-passe de demonstração</label><div class="password-box"><input id="password" name="password" type="password" autocomplete="off" placeholder="••••••••" required><button type="button" id="togglePassword" aria-label="Mostrar palavra-passe">Mostrar</button></div><p class="field-error" id="loginError" role="alert" aria-live="polite"></p><button class="btn btn-primary full" type="submit">Entrar na demonstração →</button></form><div class="demo-hint"><strong>Acesso fictício comum aos três perfis</strong><span>Email: <code>admin@demo.zelar.local</code></span><span>Palavra-passe: <code>zelar-demo</code></span><span>Os perfis não estão protegidos por permissões reais nesta versão.</span></div></div></main></div><script src="app.js" defer></script></body></html>
+<html lang="pt-PT"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://kimqfemzbikhcphwwuax.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Zelar · Administração</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:680px;background:#f3f5ef;color:#143d37;font:16px/1.5 system-ui;padding:20px}header{display:flex;align-items:center;justify-content:space-between;margin:10px 0 24px}strong{font-size:27px;letter-spacing:-1px}main{background:white;border-radius:26px;box-shadow:0 12px 40px #183e3710;overflow:hidden}article{background:#10493f;color:white;padding:28px}h1{font-size:clamp(26px,5vw,36px);line-height:1.2;margin:8px 0}article small{color:#d1f6b6;letter-spacing:2px}section{padding:0 26px 26px}p{margin:10px 0}button,input,select{font:inherit;padding:13px;border-radius:12px;width:100%;margin-top:7px;min-width:0}input,select{border:1px solid #bdcec8;background:white;color:inherit}button{background:#15584c;color:white;font-weight:650;border:0;cursor:pointer;margin-top:16px}button:disabled{opacity:.55}button.alt{background:#e2eee8;color:#12483e}header button{width:auto;margin:0}label{display:block;margin:14px 0 0;font-weight:600}footer,time{color:#49675f;font-size:14px}footer{padding:20px 4px}summary{cursor:pointer;font-weight:650}details{margin-top:20px;border-top:1px solid #dde6df;padding-top:16px}#msg{padding:15px 26px;margin:0;background:#e6f3dd;overflow-wrap:anywhere}#msg:empty{display:none}#msg.bad,.alert{background:#fff0e7;color:#91361c}#rows div{padding:15px;border-radius:14px;margin-top:12px;background:#eef5f1}#rows .alert{background:#fff0e7}b,time{display:block}h2{font-size:21px;overflow-wrap:anywhere}
+[hidden]{display:none!important}body{max-width:1020px;padding:clamp(12px,3vw,34px);background:#eff4f1}main{max-width:540px;margin:auto}body.inside main{max-width:none}body:not(.inside) header{max-width:540px;margin:12px auto 22px}header strong{letter-spacing:-1.6px;font-size:32px}article{padding:32px;background:linear-gradient(112deg,#123b36,#146858)}section{padding:6px clamp(16px,4vw,36px) 32px}nav,.line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:16px 0}nav button,.line button{width:auto;margin:0}nav span,.hint,footer{font-size:14px;color:#516c66}footer{text-align:center;max-width:620px;margin:auto}#metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#metrics div{background:#edf5ee;padding:18px;border-radius:16px;display:grid;gap:8px}#metrics b{font-size:26px;line-height:1.15;overflow-wrap:anywhere}#metrics span{font-size:14px}details{border:1px solid #dce8df;padding:16px;border-radius:15px;margin:14px 0}details[open] summary{margin-bottom:14px}summary{cursor:pointer}#companies details{background:#fafcf9}#companies p{overflow-wrap:anywhere}#msg{position:sticky;top:0;z-index:2}label{color:#335b52} select{font-size:16px} #rows{display:grid;grid-template-columns:1fr 1fr;gap:10px}#rows div{margin:0} #activateSite{font-size:14px}#connection{font-weight:bold}#account{overflow-wrap:anywhere}.history{font-variant-numeric:tabular-nums;font-size:14px;padding:10px 0;border-top:1px solid #dce8df} @media(max-width:600px){#metrics div{padding:10px}#metrics span{font-size:12px}#metrics b{font-size:19px}#rows{grid-template-columns:1fr}#metrics{gap:6px}article{padding:22px}details{padding:12px}}
+</style></head>
+<body>
+<header><strong>✳ Zelar</strong><button id="leave" class="alt" hidden>Sair</button></header>
+<main><article><small>ZELAR　 /　 ÁREA PRIVADA</small><h1 id="heading">Acesso reservado</h1><p id="intro">Entra com a tua conta de administração.</p></article>
+<p id="msg" role="status"></p>
+<section id="login"><form id="access">
+<label>E-mail do Zelar<input id="mail" type="email" required autocomplete="username"></label>
+<label>Palavra-passe<input id="pass" type="password" required autocomplete="current-password"></label>
+<button>Entrar</button></form></section>
+<section id="activate" hidden><form id="create">
+<label>Nova palavra-passe do Zelar<input id="newpass" type="password" required minlength="12" autocomplete="new-password"></label>
+<label>Confirmar palavra-passe<input id="repeat" type="password" required minlength="12" autocomplete="new-password"></label>
+<button>Ativar acesso</button></form></section>
+<section id="home" hidden>
+<nav><button class="alt" id="reload">↻ Atualizar</button><span id="who"></span></nav>
+<div id="metrics"></div>
+<div id="super" hidden>
+<details id="invitePanel"><summary>＋ Nova empresa gestora</summary>
+<form id="invite"><label>Empresa<input id="companyName" maxlength="90" required></label><label>E-mail do administrador<input type="email" id="companyMail" required></label><label>Preço por instalação (€)<input id="rate" type="number" step=".01" min="0" max="1000000" placeholder="Definir mais tarde"></label><button>Criar empresa e enviar convite</button></form></details>
+<h2>Empresas gestoras</h2><p class="hint">Cada instalação ativa conta uma vez, com até quatro sensores. Valores de referência à tarifa atual, sem cobrança automática.</p>
+<div id="companies"></div>
+</div>
+<div id="admin" hidden>
+<details id="newClient"><summary>＋ Novo cliente</summary>
+<form id="client"><label>Nome do cliente<input id="clientName" required maxlength="90"></label>
+<label>E-mail da conta Aqara Home do cliente<input id="clientEmail" type="email" required></label>
+<p class="hint">Cria uma conta europeia no Aqara Home para cada cliente e adiciona aí os sensores antes de os procurar.</p>
+<button>Criar ficha</button></form></details>
+<label>Clientes<select id="clients"></select></label>
+<div id="profile" hidden>
+<details id="connect"><summary>Ligação Aqara Home</summary>
+<p id="account"></p><p id="connection"></p>
+<button id="send">Receber código por e-mail</button>
+<form id="verify" hidden><label>Código enviado pela Aqara<input required autocomplete="one-time-code" inputmode="numeric" id="code" type="password"></label><button>Autorizar esta conta</button></form>
+</details>
+<details id="newSite"><summary>＋ Nova instalação</summary><form id="site"><label>Nome ou local da instalação<input id="siteName" required maxlength="90"></label><p class="hint">A instalação começa inativa. Podes preparar os sensores antes de iniciar a cobrança.</p><button>Guardar instalação</button></form></details>
+<label>Instalações<select id="sites"></select></label>
+<div id="installation" hidden>
+<div class="line"><b id="capacity"></b><button id="activateSite" class="alt"></button></div>
+<details id="addDevice"><summary>＋ Associar equipamento</summary>
+<button id="find">Procurar FP2 na conta do cliente</button>
+<form id="bind" hidden><label>Equipamento<select id="found" required></select></label>
+<label>Divisão<input required id="room" maxlength="90" placeholder="Ex. Sala"></label><button>Associar sensor</button></form></details>
+<div id="equipment" hidden>
+<label>Equipamentos instalados<select id="devices"></select></label>
+<button id="read">Consultar sensor</button>
+<h2 id="roomTitle"></h2><div id="rows"></div>
+<details id="config"><summary>Programar este FP2</summary>
+<form id="program"><label>Montagem física<select id="mount" required><option value="">Escolher…</option><option value="wall">Parede</option><option value="left">Canto esquerdo</option><option value="right">Canto direito</option><option value="ceiling">Teto</option></select></label>
+<label>Modo de funcionamento<select id="mode" required></select></label>
+<p class="hint">O modo de quedas requer montagem no teto e desativa a deteção normal de presença e zonas. Confirma a montagem no local. O comando de teto altera apenas o modo.</p><button>Aplicar ao equipamento</button></form></details>
+<button id="remove" class="alt">Desassociar deste local</button>
+</div></div></div></div>
+</section></main>
+<footer>Zelar · A consulta apresenta a última leitura comunicada pelo sensor. Não existe vigilância contínua nem envio automático de socorro.</footer>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const base='https://kimqfemzbikhcphwwuax.supabase.co'
+const pub='sb_publishable_u4Mv_aLUugeXlsY23Ef2hQ_f1yn0-Ha'
+const fragment=new URLSearchParams(location.hash.slice(1))
+history.replaceState(null,'',location.pathname)
+let token=fragment.get('access_token'),refresh=fragment.get('refresh_token'),expires=0
+function notice(s='',bad=false){$('msg').textContent=s;$('msg').className=bad?'bad':''}
+function session(s){token=s.access_token;refresh=s.refresh_token;expires=Date.now()+Number(s.expires_in)*1000}
+async function request(path,data,method='POST',auth=true){
+ const headers={apikey:pub,'Content-Type':'application/json'}
+ if(auth&&token)headers.Authorization='Bearer '+token
+ const res=await fetch(base+path,{method,headers,body:JSON.stringify(data),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(25000)})
+ const result=await res.json().catch(()=>({}))
+ if(!res.ok){
+ if(path.startsWith('/auth/'))throw Error('Verifica os dados de acesso ou a validade do convite.')
+ if(res.status===401)throw Error('Sessão inválida. Sai e volta a entrar.')
+ if(res.status===403)throw Error('Esta conta não tem acesso à administração.')
+ throw Error(result.error||'Não foi possível consultar a Aqara.')
+ }
+ return result
+}
+async function call(action,data={}){
+ if(refresh&&expires<Date.now()+60000)session(await request('/auth/v1/token?grant_type=refresh_token',{refresh_token:refresh},'POST',false))
+ return request('/functions/v1/zelar-aqara',{action,...data})
+}
+let model={},busy=false
+function task(id,fn){
+ const event=$(id).tagName==='FORM'?'onsubmit':$(id).tagName==='SELECT'?'onchange':'onclick'
+ $(id)[event]=async ev=>{
+ ev.preventDefault()
+ if(busy)return
+ busy=true
+ $('home').inert=true
+ document.querySelectorAll('button').forEach(b=>b.disabled=true)
+ notice('A processar…')
+ try{await fn()}catch(e){notice(e instanceof TypeError?'Sem ligação ao servidor. Tenta novamente.':e.message,true)}
+ finally{busy=false;$('home').inert=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ }
+}
+function add(parent,tag,text,cls=''){
+ const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e
+}
+const money=n=>n===null?'A definir':(n/100).toLocaleString('pt-PT',{style:'currency',currency:'EUR'})
+const cents=v=>v===''?null:Math.round(Number(v)*100)
+const date=v=>new Date(v).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon',dateStyle:'short',timeStyle:'short'})
+function metrics(pairs){
+ $('metrics').replaceChildren()
+ for(const [title,value] of pairs){
+ const box=add($('metrics'),'div','');add(box,'span',title);add(box,'b',value)
+ }
+}
+function choose(id,list,label,selected){
+ $(id).replaceChildren(...list.map(x=>new Option(label(x),x.id)))
+ if(list.some(x=>x.id===selected))$(id).value=selected
+ $(id).disabled=!list.length
+ if(!list.length)$(id).add(new Option('Sem registos',''))
+}
+function superView(){
+ const {companies,sites,periods}=model
+ metrics([['Empresas',companies.length],['Instalações',sites.length],['Ativas',sites.filter(x=>x.active).length]])
+ $('companies').replaceChildren()
+ if(!companies.length)add($('companies'),'p','Cria a primeira empresa para começar.')
+ for(const c of companies){
+ const d=add($('companies'),'details','')
+ add(d,'summary',c.name+' · '+c.active+' de '+c.total+' ativas · '+money(c.amount))
+ add(d,'p',c.email+' · '+(c.invited?'Convite enviado':'Convite pendente'))
+ add(d,'p','Tarifa por instalação · '+money(c.price))
+ const form=add(d,'form','');form.id='price-'+c.id
+ const input=add(add(form,'label','Preço por instalação (€)'),'input','')
+ Object.assign(input,{type:'number',step:'.01',min:'0',max:'1000000',required:true,value:c.price===null?'':c.price/100})
+ add(form,'button','Guardar preço','alt')
+ task(form.id,async()=>{await call('price',{company:c.id,price:cents(input.value)});await home();notice('Tarifa atualizada.')})
+ if(!c.invited){
+ const button=add(d,'button','Preparar novo convite');button.type='button'
+ button.onclick=()=>{$('companyName').value=c.name;$('companyMail').value=c.email;$('rate').value=input.value;$('invitePanel').open=true;$('companyName').focus()}
+ }
+ add(d,'h3','Períodos de ativação')
+ for(const site of sites.filter(s=>s.company_id===c.id)){
+ add(d,'b',site.name+' · '+(site.active?'Ativa':'Inativa'))
+ const history=periods.filter(p=>p.site_id===site.id).sort((a,b)=>b.started_at.localeCompare(a.started_at))
+ if(!history.length)add(d,'p','Ainda sem ativações.','hint')
+ for(const p of history)add(d,'div',date(p.started_at)+' → '+(p.ended_at?date(p.ended_at):'Em curso'),'history')
+ }
+ }
+}
+const context=()=>({client:$('clients').value,site:$('sites').value,sensor:$('devices').value})
+const act=(action,extra={})=>call(action,{...context(),...extra})
+function clearSensor(){
+ $('rows').replaceChildren();$('roomTitle').textContent='';$('config').open=false;$('program').reset();$('mode').replaceChildren()
+}
+function siteView(sensor){
+ clearSensor();$('addDevice').open=false;$('bind').hidden=true;$('bind').reset();$('found').replaceChildren()
+ const s=model.sites.find(x=>x.id===$('sites').value)
+ $('installation').hidden=!s
+ if(!s)return
+ const list=model.devices.filter(d=>d.site_id===s.id)
+ $('capacity').textContent=list.length+' / 4 sensores · '+(s.active?'Ativa · a cobrar':'Inativa · sem cobrança')
+ $('activateSite').textContent=s.active?'Desativar instalação':'Ativar instalação'
+ $('equipment').hidden=!list.length;$('addDevice').hidden=list.length>=4
+ choose('devices',list,d=>d.room+' · '+d.name+' · '+d.slot,sensor)
+}
+async function clientView(site,sensor){
+ const c=model.clients.find(x=>x.id===$('clients').value)
+ $('profile').hidden=!c
+ $('connect').open=$('newSite').open=false;$('verify').hidden=true;$('code').value=''
+ if(!c)return
+ $('account').textContent=c.account
+ $('connection').textContent='A verificar…'
+ choose('sites',model.sites.filter(x=>x.client_id===c.id),s=>s.name+' · '+(s.active?'Ativa':'Inativa'),site)
+ siteView(sensor)
+ const state=await act('status')
+ $('connection').textContent=state.pending?'A aguardar o código':state.linked?'Conta autorizada':'Por autorizar'
+ $('send').textContent=state.pending?'Reenviar código':state.linked?'Renovar autorização':'Receber código por e-mail'
+ $('verify').hidden=!state.pending;$('connect').open=!state.linked||state.pending
+}
+async function home(pref=context()){
+ model=await call('home')
+ const root=model.role==='super'
+ if(!root&&model.role!=='admin')throw Error('Perfil indisponível.')
+ document.body.classList.add('inside')
+ $('login').hidden=$('activate').hidden=true
+ $('home').hidden=$('leave').hidden=false
+ $('super').hidden=!root;$('admin').hidden=root
+ $('heading').textContent=root?'Empresas gestoras':model.name
+ $('who').textContent=root?'Superadministrador':'Administrador da empresa'
+ $('intro').textContent=root?'Gestão de acessos e faturação por instalação.':'Clientes, instalações e equipamentos.'
+ notice()
+ if(root)return superView()
+ metrics([['Clientes',model.clients.length],['Instalações',model.sites.length],['Sensores',model.devices.length]])
+ choose('clients',model.clients,c=>c.name,pref.client)
+ $('newClient').open=!model.clients.length
+ await clientView(pref.site,pref.sensor)
+}
+task('reload',()=>home())
+task('invite',async()=>{
+ if(!confirm('Enviar convite de administrador para '+$('companyMail').value+'?'))return notice()
+ await call('invite',{name:$('companyName').value,email:$('companyMail').value,price:cents($('rate').value)})
+ $('invite').reset();$('invitePanel').open=false;await home();notice('Convite enviado ao administrador.')
+})
+task('client',async()=>{
+ const {id}=await call('client',{name:$('clientName').value,email:$('clientEmail').value})
+ $('client').reset();await home({client:id});notice('Cliente criado. Autoriza a conta Aqara desta pessoa.')
+})
+task('clients',async()=>{await clientView();notice()})
+task('sites',async()=>{siteView();notice()})
+task('devices',async()=>{clearSensor();notice()})
+task('site',async()=>{
+ const {id}=await act('site',{name:$('siteName').value})
+ $('site').reset();await home({...context(),site:id});notice('Instalação criada sem cobrança.')
+})
+task('activateSite',async()=>{
+ const s=model.sites.find(x=>x.id===context().site)
+ if(!confirm((s.active?'Desativar e terminar a cobrança de ':'Ativar e iniciar a cobrança de ')+s.name+'?'))return notice()
+ await act('activate',{active:!s.active});await home()
+})
+task('send',async()=>{
+ const result=await act('send')
+ if(!result.sent)throw Error('Envio não confirmado.')
+ $('verify').hidden=false;$('send').textContent='Reenviar código';$('connection').textContent='A aguardar o código'
+ notice('Pedido aceite pela Aqara para '+$('account').textContent+'. Usa o código mais recente nos próximos dez minutos.')
+})
+task('verify',async()=>{
+ const code=$('code').value.trim();$('code').value=''
+ await act('verify',{code});await home();notice('Conta do cliente autorizada.')
+})
+task('find',async()=>{
+ const {sensors}=await act('find')
+ $('found').replaceChildren(...sensors.map(s=>new Option(s.name+' · '+s.device.slice(-6),s.device)))
+ $('bind').hidden=!sensors.length
+ notice(sensors.length?'Seleciona o sensor e a divisão.':'Sem FP2 disponíveis nesta conta europeia.')
+})
+task('bind',async()=>{
+ await act('bind',{device:$('found').value,room:$('room').value.trim()})
+ await home();notice('Sensor associado à instalação.')
+})
+task('remove',async()=>{
+ if(!confirm('Desassociar o sensor selecionado do Zelar? O dispositivo permanece no Aqara Home.'))return notice()
+ await act('remove');await home();notice('Associação removida. A ativação da instalação não mudou.')
+})
+$('mount').onchange=()=>{
+ const ceiling=$('mount').value==='ceiling'
+ $('mode').replaceChildren(...(ceiling?[new Option('Deteção de quedas','5')]:[new Option('Presença','1'),new Option('Zonas','3')]))
+}
+task('program',async()=>{
+ if(!confirm('Alterar o modo de '+$('devices').selectedOptions[0].text+'? O modo anterior pode deixar de funcionar.'))return notice()
+ await act('program',{mount:$('mount').value,mode:$('mode').value})
+ clearSensor();notice('Pedido aceite pela Aqara. Consulta o sensor e confirma o modo comunicado.')
+})
+task('access',async()=>{
+ const password=$('pass').value;$('pass').value=''
+ session(await request('/auth/v1/token?grant_type=password',{email:$('mail').value.trim(),password},'POST',false))
+ await home()
+})
+task('create',async()=>{
+ if($('newpass').value!==$('repeat').value)throw Error('As palavras-passe não coincidem.')
+ await request('/auth/v1/user',{password:$('newpass').value},'PUT')
+ $('create').reset();await home()
+})
+task('leave',async()=>{
+ try{await request('/auth/v1/logout?scope=local',{})}finally{location.replace(location.pathname)}
+})
+task('read',async()=>{
+ $('rows').replaceChildren()
+ const {room,readings}=await act('read')
+ $('roomTitle').textContent=room
+ for(const [id,title,labels] of [
+ ['4.31.85','Queda',['Fim do sinal','Queda assinalada','Suspeita de queda']],
+ ['3.51.85','Presença',['Ausência indicada','Presença detetada']],
+ ['14.49.85','Modo',{1:'Presença',3:'Zonas',5:'Quedas',9:'Sono',17:'Gestos'}],
+ ['14.57.85','Montagem',['Desconhecida','Parede','Canto esquerdo','Canto direito']]]){
+ const row=readings.filter(x=>x.id===id).sort((a,b)=>b.time-a.time)[0]
+ const card=document.createElement('div'),b=document.createElement('b'),t=document.createElement('time')
+ b.textContent=title+' · '+(row?(labels[row.value]||'Estado desconhecido'):'Sem leitura')
+ if(row)t.textContent=new Date(row.time).toLocaleString('pt-PT')
+ if(id==='4.31.85'&&['1','2'].includes(row?.value))card.className='alert'
+ card.append(b,t);$('rows').append(card)
+ }
+ notice('Consulta concluída. Verifica a data de cada sinal.')
+})
+if(token){
+ expires=Date.now()+Number(fragment.get('expires_in')||3600)*1000
+ $('login').hidden=true;$('activate').hidden=false;$('leave').hidden=false
+ $('heading').textContent='Ativar o Zelar';$('intro').textContent='Escolhe uma palavra-passe com pelo menos 12 caracteres.'
+}else if(fragment.has('error'))notice('O link é inválido ou expirou. Pede um novo convite.',true)
+</script></body></html>
+
