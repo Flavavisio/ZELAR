@@ -115,13 +115,14 @@ Deno.serve(async req=>{
       assertZ(!(s.retry>now),'Aguarda um minuto antes de voltar a pedir o código.');
       s.retry=now+60000;
       await save();
-      await aqara('config.auth.getAuthCode',{account:c.account,accountType:0,accessTokenValidity:'7d'});
-      s.until=now+600000;s.attempts=0;
+      await aqara('config.auth.getAuthCode',{account:c.account,accountType:0,accessTokenValidity:input.shortSession===true?'1h':'7d'});
+      s.until=now+600000;
       await save();return ok({sent:true});
     }
     if(a==='verify'){
       const code=clean(input.code,32);
-      assertZ(s.until>now&&s.attempts<5,'Pede um novo código para este cliente.');
+      if(!(s.attemptWindow>now)){s.attemptWindow=now+600000;s.attempts=0;}
+      assertZ(s.attempts<5,'Limite de tentativas atingido. Aguarda dez minutos.');
       s.attempts++;await save();
       grantZ(s,await aqara('config.auth.getToken',{account:c.account,accountType:0,authCode:code}));
       delete s.until;await save();return ok();
