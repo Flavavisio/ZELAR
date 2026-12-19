@@ -2,7 +2,15 @@
 
 Abrir monitor.html e escolher **Ver exemplo** para experimentar sem conta. Para leituras privadas abrir apenas o endereço do servidor privado. Nunca introduzir chaves no site público de demonstração.
 
-## Instalação privada
+## Ligação direta recomendada para testes
+
+Em máquina privada com Python 3.11+, executar uma vez `python monitor.py --init`. Introduzir localmente App ID, Key ID e App Key da DEMO APPLICATION europeia. Não colocar estes valores no código. A pasta nova ~/.zelar-fp2 contém config.json e, após arranque, a base SQLite com os tokens em texto simples. Proteger a conta local, disco e backups. Não partilhar a pasta. Se já existe configuração, usar o ficheiro atual com direct igual a true e api configurada. Evitar executar dois servidores com a mesma conta.
+
+Executar `python monitor.py` e abrir http://127.0.0.1:8765/ no mesmo computador. Em **Ligar Aqara Home**, usar a chave installer do config.json, pedir o código, validar em dez minutos, procurar o FP2 e associar à divisão. Usar viewer para consultar o painel. A reautorização exige voltar a selecionar os sensores. Não usar contas de casas diferentes na mesma base de dados. Os dados históricos permanecem na base. Nunca expor o servidor local à Internet.
+
+O serviço tenta renovar o acesso de sete dias nos últimos 15 minutos. Manter o processo em execução. Uma revogação ou expiração pode obrigar a nova autorização. Consulta o último estado a cada minuto e pode perder eventos intermédios. Uma consulta bem-sucedida não comprova comunicação recente com o equipamento. Para eventos assíncronos, configurar em separado o push abaixo. Não usar o piloto para assistência de emergência.
+
+## Alternativa com HTTP Push
 
 1. Manter o FP2 no Aqara Home. Criar uma aplicação em https://developer.aqara.com, autorizar a conta na região correta e confirmar que o FP2 aparece na lista de dispositivos autorizados. Obter o subjectId. Confirmar se a aplicação permite HTTP Push de recursos. Se não permitir, interromper a instalação.
 2. Criar fora da raiz web e do Git um JSON com permissões 600. Usar o accessToken autorizado, a chave e segredo de assinatura do push e uma chave de leitura independente gerada com python -c "import secrets; print(secrets.token_urlsafe(32))". Renovar manualmente o token quando necessário.
