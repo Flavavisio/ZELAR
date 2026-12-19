@@ -51,3 +51,18 @@ class Pilot(unittest.TestCase):
             self.assertEqual(json.load(client.getresponse()),{'code':0})
             client.request('GET','/api/state',headers={'Authorization':'Bearer '+'v'*32})
             self.assertEqual(json.load(client.getresponse())['events'][0]['kind'],'fall')
+
+    def test_fp2_europe(self):
+        self.cfg['devices']['fp']=dict(room='Sala',model='lumi.motion.agl001')
+        self.push('3.51.85')
+        self.push('4.31.85','2',1)
+        self.push('3.51.85','0',2)
+        self.push('4.31.85','9',3)
+        presence,fall=snapshot(self.db,self.cfg)['channels']
+        self.assertFalse(presence['last']['on'])
+        self.assertTrue(fall['last']['suspected'])
+        self.assertTrue(fall['last']['on'])
+        self.push('4.31.85','1',4)
+        event=snapshot(self.db,self.cfg)['events'][0]
+        self.assertFalse(event['suspected'])
+        self.assertTrue(event['on'])
