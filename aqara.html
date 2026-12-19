@@ -24,7 +24,9 @@
 <button id="read">Consultar sensor</button>
 <details id="connect"><summary>Associar conta Aqara Home</summary>
 <p>Usa o e-mail da conta europeia onde o FP2 está instalado. Ao autorizar novamente, terás de voltar a escolher o sensor.</p>
-<form id="send"><label>E-mail da Aqara<input type="email" required id="account" autocomplete="email"></label><button>Receber código</button></form>
+<form id="send"><label>E-mail da Aqara<input type="email" required id="account" autocomplete="email"></label><button id="sendBtn">Receber código</button></form>
+<p id="delivery" role="status"></p>
+<button class="alt" type="button" id="resume">Já tenho um código do Zelar</button>
 <form id="verify" hidden><label>Código enviado pela Aqara<input id="code" type="password" autocomplete="one-time-code" inputmode="numeric" required></label><button>Autorizar conta</button></form>
 </details>
 <details id="choose"><summary>Escolher sensor e divisão</summary>
@@ -49,6 +51,14 @@ async function request(path,data,method='POST',auth=true){
  const result=await res.json().catch(()=>({}))
  if(!res.ok){
  if(path.startsWith('/auth/'))throw Error('Verifica os dados de acesso ou a validade do convite.')
+ if(res.status===400){
+ if(data.action==='find'||data.action==='read'){
+ $('connect').open=true
+ throw Error(data.action==='find'?'Autoriza primeiro a conta Aqara Home. Procurar sensores não envia nenhum e-mail.':'Autoriza a conta Aqara Home e associa o FP2 a uma divisão antes de consultar.')
+ }
+ if(data.action==='send')throw Error('Confirma o e-mail e aguarda um minuto entre pedidos. Se já tens um código, podes introduzi-lo abaixo.')
+ if(data.action==='verify')throw Error('Código expirado ou sem pedido ativo. Pede um novo código no Zelar.')
+ }
  if(res.status===401)throw Error('Sessão inválida. Sai e volta a entrar.')
  if(res.status===403)throw Error('Esta conta não tem acesso ao piloto.')
  throw Error(result.error||'Não foi possível consultar a Aqara.')
@@ -66,7 +76,7 @@ function task(id,fn){
  document.querySelectorAll('button').forEach(b=>b.disabled=true)
  notice('A processar…')
  try{await fn()}catch(e){notice(e instanceof TypeError?'Sem ligação ao servidor. Tenta novamente.':e.message,true)}
- finally{document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ finally{document.querySelectorAll('button').forEach(b=>b.disabled=false);countdown()}
  }
 }
 function home(){
@@ -89,13 +99,36 @@ task('create',async()=>{
 task('leave',async()=>{
  try{await request('/auth/v1/logout?scope=local',{})}finally{location.replace(location.pathname)}
 })
+let retryAt=0,timer
+function countdown(){
+ const left=Math.ceil((retryAt-Date.now())/1000)
+ if(left>0){
+ $('sendBtn').disabled=true
+ $('sendBtn').textContent='Reenviar em '+left+' s'
+ }else if(retryAt){
+ clearInterval(timer)
+ $('sendBtn').disabled=$('leave').disabled
+ $('sendBtn').textContent='Reenviar código'
+ }
+}
+$('resume').onclick=()=>{$('verify').hidden=false;$('code').focus()}
 task('send',async()=>{
- await call('send',{email:$('account').value.trim()})
- $('verify').hidden=false;notice('Introduz o código mais recente nos próximos 10 minutos.')
+ const email=$('account').value.trim()
+ $('delivery').textContent=''
+ const result=await call('send',{email})
+ if(result.sent!==true)throw Error('A Aqara não confirmou o pedido. Tenta novamente mais tarde.')
+ retryAt=Date.now()+60000
+ clearInterval(timer);timer=setInterval(countdown,1000)
+ $('verify').hidden=false;$('resume').hidden=true
+ $('delivery').textContent='Pedido aceite pela Aqara para '+email+' às '+new Date().toLocaleTimeString('pt-PT')+'. Verifica a caixa de entrada e o correio indesejado. Usa o código mais recente nos próximos 10 minutos.'
+ notice('Pedido aceite. Falta confirmar o código.')
+ $('code').focus()
 })
 task('verify',async()=>{
  const code=$('code').value.trim();$('code').value=''
  await call('verify',{code})
+ clearInterval(timer);retryAt=0;$('sendBtn').textContent='Receber código'
+ $('resume').hidden=false;$('delivery').textContent=''
  $('rows').replaceChildren();$('roomTitle').textContent='Últimas leituras'
  $('bind').hidden=$('verify').hidden=true;$('connect').open=false;$('choose').open=true
  notice('Conta autorizada. Procura o teu sensor.')
