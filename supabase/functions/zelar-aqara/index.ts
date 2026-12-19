@@ -22,6 +22,9 @@ async function aqara(intent:string, data:unknown, token?:string) {
     signal:AbortSignal.timeout(10000),redirect:"error"
   });
   const reply=await res.json();
+  if(intent.startsWith("config.auth.")){
+    console.info(JSON.stringify({intent,http:res.status,code:Number(reply.code),requestId:/^[a-zA-Z0-9-]{8,64}$/.test(reply.requestId||"")?reply.requestId:undefined}));
+  }
   if (!res.ok || reply.code!==0) throw Error("provider");
   return reply.result;
 }
@@ -60,7 +63,7 @@ Deno.serve(async req=>{
       if(saved.error)throw Error("storage");
       revision=next;
     };
-    return reply(200,await run(input,state,aqara,save));
+    return reply(200,await run(input,state,aqara,save,user.email_confirmed_at?user.email:undefined));
   } catch(e) {
     const kind=e instanceof Error?e.message:"";
     if(kind==="input")return reply(400,{error:"Verifique a conta, o código ou o sensor."});
