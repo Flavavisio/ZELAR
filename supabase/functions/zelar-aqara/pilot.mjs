@@ -23,7 +23,7 @@ function grant(s,r){
   s.refresh=r.refreshToken;
   s.expires=Date.now()+Number(r.expiresIn)*1000;
 }
-export async function run(input,s,api,save){
+export async function run(input,s,api,save,ownerEmail=""){
   const {action,email,code,device,room}=input;
   const now=Date.now();
   if(action==="send"){
@@ -31,12 +31,25 @@ export async function run(input,s,api,save){
     s.retry=now+60000;
     delete s.pending;
     await save();
-    await api("config.auth.getAuthCode",{account:email,accountType:0,accessTokenValidity:"7d"});
-    s.pending={email,until:now+600000,attempts:0};
+    await api("config.auth.getAuthCode",{account:email.trim().toLowerCase(),accountType:0,accessTokenValidity:"1h"});
+    s.pending={email:email.trim().toLowerCase(),until:now+600000,attempts:0};
     await save();
     return {sent:true};
   }
   if(action==="verify"){
+    if(input.fromConsole===true){
+      check(ownerEmail&&typeof code==="string"&&code.trim().length>0&&code.length<=32);
+      if(!s.consoleLimit||s.consoleLimit.until<=now)s.consoleLimit={until:now+600000,attempts:0};
+      check(s.consoleLimit.attempts<5);
+      s.consoleLimit.attempts++;
+      await save();
+      grant(s,await api("config.auth.getToken",{account:ownerEmail,accountType:0,authCode:code.trim()}));
+      delete s.consoleLimit;
+      delete s.pending;
+      delete s.sensor;
+      await save();
+      return {linked:true};
+    }
     check(s.pending?.until>now&&s.pending.attempts<5&&typeof code==="string"&&code.length>0&&code.length<=32);
     s.pending.attempts++;
     await save();
