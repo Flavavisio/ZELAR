@@ -7,6 +7,20 @@ select{font:inherit;padding:10px;max-width:100%;border-radius:10px}#install labe
 <section><small>AQARA FP2　 /　 CASA</small><h1 id="title">Acompanhamento em casa</h1>
 <p id="info">Ligue-se ao servidor privado ou explore o painel com dados fictícios.</p>
 <form id="auth"><input type="password" aria-label="Chave de leitura" placeholder="Chave de leitura" required><button>Ligar</button><button type="button" id="demo">Ver exemplo</button></form></section>
+<details hidden id="pair"><summary>Ligar Aqara Home · Europa</summary>
+<p>Usa a conta onde registaste o FP2. O Zelar pede acesso durante 7 dias e renova-o automaticamente. Voltar a autorizar substitui a ligação desta casa e exige selecionar novamente os sensores.</p>
+<form id="pairform" style="display:grid">
+<input type="password" id="installer" placeholder="Chave de instalação do Zelar" aria-label="Chave de instalação do Zelar" required autocomplete="off">
+<label>E-mail Aqara Home <input type="email" id="email" placeholder="nome@exemplo.pt"></label>
+<button value="send">1 · Receber código por e-mail</button>
+<label>Código Aqara <input type="password" autocomplete="one-time-code" inputmode="numeric" id="otp" placeholder="Código recebido"></label>
+<button value="verify">2 · Autorizar conta</button>
+<button value="find">3 · Procurar sensores FP2</button>
+<select id="found" aria-label="FP2 encontrado" hidden></select>
+<input id="room" aria-label="Divisão" placeholder="Divisão, por exemplo Sala" hidden>
+<button value="bind" id="bind" hidden>Associar à divisão</button>
+<output id="pairmsg" role="status"></output></form></details>
+<p id="sync"></p>
 <details id="settings" hidden><summary>Instalação · Aqara FP2</summary>
 <p>Escolhe a montagem física e o modo pretendido. A mudança de modo pode interromper a deteção anterior. O teto fica registado no Zelar. A posição física tem de ser verificada no local.</p>
 <form id="install" style="display:grid">
@@ -26,6 +40,32 @@ const description=e=>e.kind==='fall'?(e.on?(e.suspected?'Suspeita de queda':'Que
 function add(parent,tag,text,css=''){
  const n=document.createElement(tag); n.textContent=text;n.className=css;parent.append(n);return n
 }
+const local=['127.0.0.1','localhost'].includes(location.hostname)
+el('pair').hidden=!local
+el('pairform').onsubmit=async ev=>{
+ ev.preventDefault()
+ const action=ev.submitter?.value
+ if(!action)return
+ const body={action}
+ if(action==='send')body.email=el('email').value
+ if(action==='verify'){body.code=el('otp').value;el('otp').value=''}
+ if(action==='bind'){body.device=el('found').value;body.room=el('room').value}
+ const buttons=el('pairform').querySelectorAll('button')
+ buttons.forEach(b=>b.disabled=true)
+ el('pairmsg').textContent='A contactar a Aqara…'
+ try{
+ const r=await fetch('/api/link',{method:'POST',headers:{Authorization:'Bearer '+el('installer').value,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify(body),signal:AbortSignal.timeout(35000)})
+ const result=await r.json()
+ el('pairmsg').textContent=r.status===403?'Verifica a chave de instalação e a configuração do servidor.':result.message
+ if(r.ok&&(action==='find'||action==='verify')){
+ el('found').replaceChildren()
+ for(const [did,name] of Object.entries(result.items||{}))el('found').add(new Option(name+' · '+did.slice(-6),did))
+ for(const id of ['found','room','bind'])el(id).hidden=!el('found').options.length
+ }
+ if(r.ok&&action==='bind'){el('installer').value='';el('room').value=''}
+ }catch{el('pairmsg').textContent='Sem resposta do servidor. Verifica a ligação.'}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
 let sensors=[],exampleMode=false
 function refreshSettings(reset=false){
  const sensor=sensors.find(s=>s.device===el('device').value)
@@ -39,7 +79,7 @@ function refreshSettings(reset=false){
  const walls={'1':'Parede','2':'Canto esquerdo','3':'Canto direito'}
  el('feedback').textContent=exampleMode?'Exemplo sem ligação ao equipamento.':'Último modo comunicado pelo sensor: '+(modes[sensor.reported]||'sem confirmação')+' · Posição comunicada: '+(walls[sensor.wall]||'sem confirmação')
 }
-el('device').onchange=()=>refreshSettings(true)
+el('device').onchange=()=>{for(const opt of el('mode').options)opt.disabled=false;refreshSettings(true)}
 el('mount').onchange=()=>{
  el('mode').value=el('mount').value==='ceiling'?'5':''
  for(const opt of el('mode').options)opt.disabled=!!opt.value&&((opt.value==='5')!==(el('mount').value==='ceiling'))
@@ -60,12 +100,16 @@ el('install').onsubmit=async ev=>{
 }
 function draw(data,example){
  exampleMode=!!example
+ el('pair').hidden=exampleMode||!local
+ el('sync').textContent=data.sync||''
+ el('settings').hidden=true
  sensors=example?[{device:'demo',room:'Sala'}]:data.sensors||[]
  if(sensors.length&&(example||data.enabled)){
  el('settings').hidden=false
  el('admin').disabled=el('admin').hidden=!!example
  el('apply').textContent=example?'Simular configuração':'Aplicar ao FP2'
- const first=!el('device').options.length
+ const first=JSON.stringify(sensors.map(s=>s.device))!==JSON.stringify([...el('device').options].map(o=>o.value))
+ if(first)el('device').replaceChildren()
  if(first)sensors.forEach((s,i)=>el('device').add(new Option(s.room+' · FP2 '+(i+1),s.device)))
  refreshSettings(first)
  }
