@@ -28,3 +28,12 @@ test("autorização, filtro, renovação e leitura",async()=>{
 test("recusa código expirado e leitura anónima",async()=>{
  for(const action of ["read","verify"])await assert.rejects(run({action},{},null,save),/input/);
 });
+test("código da consola só para o titular confirmado, com limite",async()=>{
+ const state={},input={action:'verify',code:'example',fromConsole:true,email:'other@example.org'};
+ const api=async(i,d)=>{assert.equal(i,'config.auth.getToken');assert.equal(d.account,'owner@example.org');return {accessToken:'dummy',refreshToken:'test',expiresIn:3600}};
+ await assert.rejects(run(input,state,api,save));
+ for(let n=0;n<5;n++)await assert.rejects(run(input,state,async()=>{throw Error('provider')},save,'owner@example.org'),/provider/);
+ await assert.rejects(run(input,state,api,save,'owner@example.org'),/input/);
+ state.consoleLimit.until=0;
+ assert.deepEqual(await run(input,state,api,save,'owner@example.org'),{linked:true});
+});
