@@ -25,3 +25,9 @@ Abrir monitor.html e escolher **Ver exemplo** para experimentar sem conta. Para 
 O piloto guarda leituras dos dispositivos autorizados, com limpeza de dados anteriores a sete dias na ingestão. Não identifica pessoas, não confirma conectividade contínua, não envia notificações externas nem substitui teleassistência. As plantas e perfis antigos continuam simulados. Usar apenas em bancada.
 
 [Formato](https://opendoc.aqara.com/en/docs/developmanual/messagePush/messagePushFormat.html) · [HTTP Push](https://opendoc.aqara.com/en/docs/developmanual/messagePush/messagePushMode.html)
+
+## Instalação na aplicação
+
+Para ensaios selecionar DEMO APPLICATION e Europe na consola. Usar o accessToken da conta Aqara Home autorizada para esse mesmo projeto. Não misturar credenciais entre projetos. No JSON privado acrescentar no nível principal installer (chave aleatória distinta de pelo menos 32 caracteres) e api (objeto com appid, keyid e appkey do projeto). A chave de API é diferente da configuração de assinatura do push. Manter /api/setup apenas local. Reiniciar e abrir Instalação no painel. Confirmar no Aqara Home o efeito da alteração antes de confiar em qualquer sinal.
+
+Modo 14.49.85 e montagem lateral 14.57.85. O piloto limita quedas ao teto e reserva presença e zonas para montagem lateral. O teto fica apenas no registo local. Uma resposta de sucesso é aceitação do pedido. A confirmação requer novo relatório do sensor. Validar fisicamente, incluindo possível interrupção de alertas ao mudar de modo. Sem credenciais usar Ver exemplo → Instalação.
