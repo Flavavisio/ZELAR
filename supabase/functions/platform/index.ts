@@ -145,15 +145,27 @@ Deno.serve(async req=>{
       grantZ(s,await aqara('config.auth.refreshToken',{refreshToken:s.refresh}));await save();
     }
     if(a==='find'||a==='bind'){
-      const slot=slotZ(devices),fp=[];
+      const slot=slotZ(devices),fp=[],models=new Set<string>();
+      let seen=0,total=0;
       for(let pageNum=1;pageNum<=10;pageNum++){
         const result=await aqara('query.device.info',{pageNum,pageSize:50},s.token);
-        for(const d of result.data)if(d.model==='lumi.motion.agl001'&&d.did)fp.push({device:d.did,name:d.name||'FP2'});
-        if(result.data.length<50)break;
+        assertZ(Array.isArray(result?.data),'A Aqara não devolveu uma lista válida.');
+        seen+=result.data.length;
+        total=Number(result.totalCount)||0;
+        for(const d of result.data){
+          const model=String(d.model||'').trim().toLowerCase();
+          models.add(/^[a-z0-9._-]{1,70}$/.test(model)?model:'desconhecido');
+          if(model==='lumi.motion.agl001'&&d.did)fp.push({device:d.did,name:d.deviceName||d.name||'FP2'});
+        }
+        if(!result.data.length||(total?seen>=total:result.data.length<50))break;
       }
       const used=await data(scoped('devices','did').eq('client_id',c.id));
       const available=fp.filter(d=>!used.some((x:any)=>x.did===d.device));
-      if(a==='find')return ok({sensors:available});
+      if(a==='find'){
+        const report={seen,total,models:[...models].slice(0,12),matched:fp.length,available:available.length};
+        console.info(JSON.stringify({intent:'query.device.info',...report}));
+        return ok({sensors:available,...report});
+      }
       const d=available.find(x=>x.device===input.device);
       assertZ(d,'Este FP2 não está disponível nesta conta.');
       await data(table('devices').insert({company_id:cid,client_id:c.id,site_id:site.id,slot,did:d!.device,name:d!.name,room:clean(input.room)}));
