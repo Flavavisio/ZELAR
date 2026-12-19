@@ -1,0 +1,61 @@
+<!doctype html><html lang="pt-PT"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zelar · Acompanhamento</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:20px;max-width:980px;background:#f3f6f2;color:#123e39;font:16px/1.5 system-ui}header,form,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}strong{font-size:28px;letter-spacing:-1px}section,article,details{padding:22px;border-radius:22px;background:white;margin:10px 0}section{background:#103f39;color:white;padding:clamp(20px,5vw,46px)}h1{font-size:clamp(28px,5vw,45px);line-height:1.1;margin:14px 0;letter-spacing:-1px}small{font-size:13px;font-weight:600;letter-spacing:.04em}button,input{padding:13px 18px;font:inherit;border:0;border-radius:14px;max-width:100%}input{flex:1;min-width:0}button{background:#c9f39e;color:#123e39;font-weight:bold;cursor:pointer}header button{background:#e2ece7}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}h2{font-size:21px;margin:6px 0}.row{border-top:1px solid #e4ede8;padding:14px 0}.danger{background:#ffe5dc;color:#952c16}summary{cursor:pointer}p,article,details{overflow-wrap:anywhere}time,footer{font-size:14px;color:#516960}footer{padding:12px}a{color:inherit}button[hidden]{display:none}
+</style>
+<header><strong>✳ Zelar</strong><small id="status">SEM LIGAÇÃO</small><button id="leave" hidden>Sair</button></header>
+<section><small>AQARA FP2　 /　 CASA</small><h1 id="title">Acompanhamento em casa</h1>
+<p id="info">Ligue-se ao servidor privado ou explore o painel com dados fictícios.</p>
+<form id="auth"><input type="password" aria-label="Chave de leitura" placeholder="Chave de leitura" required><button>Ligar</button><button type="button" id="demo">Ver exemplo</button></form></section>
+<div id="cards"></div><article><h2>Atividade recente</h2><div id="events">Sem leituras disponíveis.</div></article>
+<details><summary>Diagnóstico do sensor</summary><p>Últimos recursos recebidos por divisão, com hora e valor.</p><div id="raw"></div></details>
+<footer>Piloto experimental · Apenas enquanto o painel está aberto. Não envia pedidos de socorro. A presença não identifica a pessoa. Um fim de sinal de queda não confirma que a pessoa está bem.</footer>
+<script>
+const el=id=>document.getElementById(id), label=k=>k==='fall'?'Queda':'Presença'
+const when=t=>new Date(t).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'medium'})
+const description=e=>e.kind==='fall'?(e.on?'Possível queda':'Fim do sinal de queda'):(e.on?'Presença detetada':'Ausência indicada')
+function add(parent,tag,text,css=''){
+ const n=document.createElement(tag); n.textContent=text;n.className=css;parent.append(n);return n
+}
+function draw(data,example){
+ el('auth').style.display='none';el('leave').hidden=false
+ el('status').textContent=example?'DEMONSTRAÇÃO':'PAINEL ATUALIZADO · '+new Date().toLocaleTimeString('pt-PT')
+ const alarm=data.channels.find(c=>c.kind==='fall'&&c.last?.on)
+ el('title').textContent=alarm?'Possível queda · '+alarm.room:'Últimas leituras'
+ el('info').textContent=(example?'Dados fictícios. ':'')+(alarm?'Sinal de '+when(alarm.last.time)+'. Confirme a situação. ':'')+'As horas indicam o último evento recebido. O estado atual pode ter mudado.'
+ for(const id of ['cards','events','raw'])el(id).replaceChildren()
+ for(const c of data.channels){
+ const e=c.last,box=add(el('cards'),'article','',c.kind==='fall'&&e?.on?'danger':'')
+ add(box,'small',c.room+' / '+label(c.kind))
+ add(box,'h2',e?description(e):c.mapped?'A aguardar leitura':'Por configurar')
+ add(box,'time',e?when(e.time):'Sem confirmação')
+ }
+ if(!data.events.length)el('events').textContent='Sem eventos interpretados.'
+ for(const e of data.events){
+ const row=add(el('events'),'div','','row')
+ add(row,'b',description(e)+' · '+e.room);add(row,'time',when(e.time))
+ }
+ for(const [room,id,t,v] of data.raw)add(el('raw'),'div',room+' · '+when(t)+' · '+id+' → '+v,'row')
+}
+if(!['127.0.0.1','localhost'].includes(location.hostname)){el('auth').querySelector('input').disabled=true;el('auth').querySelector('button').hidden=true;el('info').textContent='Para ligar o sensor, abra o painel no servidor privado.'}
+el('leave').onclick=()=>location.reload()
+el('demo').onclick=()=>{
+ const events=['fall','presence'].map((kind,i)=>({kind,time:Date.now()-60000*(1+i*8),room:'Sala',on:true}))
+ draw({events,channels:events.map(last=>({...last,last})),raw:[]},true)
+}
+el('auth').onsubmit=async ev=>{
+ ev.preventDefault()
+ const key=el('auth').querySelector('input').value
+ el('auth').reset();el('auth').style.display='none';el('leave').hidden=false
+ async function poll(){
+ try{
+ const res=await fetch('/api/state',{headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(6000)})
+ if(res.status===401){el('info').textContent='Chave recusada. Use Sair para tentar novamente.';el('status').textContent='ACESSO RECUSADO';return}
+ if(!res.ok)throw Error()
+ draw(await res.json(),false)
+ }catch{el('status').textContent='SEM LIGAÇÃO';el('info').textContent='Sem atualização. Os dados anteriores podem estar desatualizados. A tentar novamente…'}
+ setTimeout(poll,5000)
+ }
+ poll()
+}
+</script></html>
