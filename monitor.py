@@ -10,6 +10,132 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args):
         return None
 
+import threading
+from contextlib import closing
+
+lock=threading.RLock()
+
+class AqaraError(OSError):
+    pass
+
+def call_api(cfg,intent,data):
+    payload=dict(intent=intent,data=data)
+    api=cfg['api']
+    headers=dict(appid=api['appid'],keyid=api['keyid'],
+                 nonce=secrets.token_hex(12),time=str(int(time.time()*1000)))
+    if not intent.startswith('config.auth.'):
+        if not cfg.get('token'):
+            raise ValueError()
+        headers['accesstoken']=cfg['token']
+    fields='&'.join(f'{k}={headers[k]}' for k in sorted(headers))
+    headers['sign']=hashlib.md5((fields+api['appkey']).lower().encode()).hexdigest()
+    headers['Content-Type']='application/json'
+    req=Request('https://open-ger.aqara.com/v3.0/open/api',json.dumps(payload).encode(),headers)
+    with build_opener(NoRedirect).open(req,timeout=10) as response:
+        reply=json.load(response)
+    if reply.get('code')!=0:
+        raise AqaraError()
+    return reply.get('result')
+
+def persist(cfg,**values):
+    # Private single-home store, scoped to this developer project.
+    state={k:cfg.get(k) for k in ('token','refresh','expires','devices')}
+    state.update(values)
+    with closing(database(cfg['db'])) as db, db:
+        db.execute('INSERT OR REPLACE INTO connection VALUES(?,?)',
+                   (cfg['api']['appid'],json.dumps(state)))
+    cfg.update(values)
+
+def restore(cfg):
+    with closing(database(cfg['db'])) as db:
+        row=db.execute('SELECT state FROM connection WHERE project=?',(cfg['api']['appid'],)).fetchone()
+        if row:
+            cfg.update(json.loads(row[0]))
+
+def save_grant(cfg,result,**extra):
+    if not result['accessToken'] or not result['refreshToken'] or int(result['expiresIn'])<=0:
+        raise ValueError()
+    persist(cfg,token=result['accessToken'],refresh=result['refreshToken'],
+            expires=time.time()+int(result['expiresIn']),**extra)
+
+def refresh(cfg):
+    if cfg.get('refresh') and time.time()+900>=cfg['expires']:
+        result=call_api(cfg,'config.auth.refreshToken',dict(refreshToken=cfg['refresh']))
+        save_grant(cfg,result)
+
+def discover(cfg):
+    found={}
+    for page in range(1,21):
+        rows=call_api(cfg,'query.device.info',dict(pageNum=page,pageSize=50))['data']
+        for item in rows:
+            if item.get('model')=='lumi.motion.agl001':
+                found[item['did']]=item.get('name') or 'FP2'
+        if len(rows)<50:
+            break
+    return found
+
+def link_action(cfg,data):
+    action=data['action']
+    now=time.time()
+    if action=='send':
+        email=data['email'].strip()
+        if not email or '@' not in email or len(email)>254 or now<cfg.get('_retry',0):
+            raise ValueError()
+        cfg['_retry']=now+60
+        call_api(cfg,'config.auth.getAuthCode',dict(account=email,accountType=0,accessTokenValidity='7d'))
+        cfg['_pending']=(email,now+600)
+        return {'message':'Código enviado. Usa o e-mail mais recente.'}
+    if action=='verify':
+        email,until=cfg.get('_pending',('',0))
+        code=data['code'].strip()
+        if now>=until or not code or len(code)>32:
+            raise ValueError()
+        result=call_api(cfg,'config.auth.getToken',dict(account=email,accountType=0,authCode=code))
+        # Never silently transfer device access to a newly authorised account.
+        save_grant(cfg,result,devices={})
+        cfg.pop('_pending',None)
+        cfg.pop('_found',None)
+        cfg['_sync']='Seleciona o sensor.'
+        return {'message':'Conta autorizada. Pesquisa os FP2.'}
+    refresh(cfg)
+    if action=='find':
+        found=discover(cfg)
+        cfg['_found']=found
+        return {'items':found,'message':'Escolhe o FP2.' if found else 'Nenhum FP2 encontrado na Europa.'}
+    if action=='bind':
+        did=data['device']
+        room=data['room'].strip()
+        if did not in cfg.get('_found',{}) or not 1<=len(room)<=60:
+            raise ValueError()
+        devices=dict(cfg['devices'])
+        devices[did]=dict(model='lumi.motion.agl001',room=room)
+        persist(cfg,devices=devices)
+        cfg['_sync']='A aguardar leitura.'
+        return {'message':'FP2 associado. A primeira consulta pode demorar um minuto.'}
+    raise ValueError()
+
+def sync(cfg):
+    refresh(cfg)
+    ids=[d for d,s in cfg['devices'].items() if s.get('model')=='lumi.motion.agl001']
+    if not ids or not cfg.get('token'):
+        return
+    resources=[dict(subjectId=d,resourceIds=['3.51.85','4.31.85','14.49.85','14.57.85']) for d in ids]
+    rows=call_api(cfg,'query.resource.value',dict(resources=resources))
+    reports=[dict(r,time=r['timeStamp'],statusCode=0) for r in rows
+             if r.get('subjectId') in ids and r.get('timeStamp') and r.get('value') is not None]
+    with closing(database(cfg['db'])) as db:
+        receive(db,cfg,dict(msgType='resource_report',msgId='poll',data=reports))
+    cfg['_sync']='Consulta efetuada às '+time.strftime('%H:%M:%S',time.gmtime())+' UTC' if reports else 'Aqara sem leituras.'
+
+def worker(cfg):
+    while True:
+        try:
+            with lock:
+                sync(cfg)
+        except Exception:
+            cfg['_sync']='Falha na consulta. Verifica a ligação e a autorização.'
+        time.sleep(60)
+
 def apply_settings(cfg,device,position,mode):
     if cfg['devices'][device].get('model')!='lumi.motion.agl001':
         raise ValueError()
@@ -21,17 +147,7 @@ def apply_settings(cfg,device,position,mode):
     resources=[dict(resourceId='14.49.85',value=mode)]
     if position in walls:
         resources.append(dict(resourceId='14.57.85',value=walls[position]))
-    payload=dict(intent='write.resource.device',data=[dict(subjectId=device,resources=resources)])
-    api=cfg['api']
-    headers=dict(accesstoken=cfg['token'],appid=api['appid'],keyid=api['keyid'],
-                 nonce=secrets.token_hex(12),time=str(int(time.time()*1000)))
-    fields='&'.join(f'{k}={headers[k]}' for k in sorted(headers))
-    headers['sign']=hashlib.md5((fields+api['appkey']).lower().encode()).hexdigest()
-    headers['Content-Type']='application/json'
-    req=Request('https://open-ger.aqara.com/v3.0/open/api',json.dumps(payload).encode(),headers)
-    with build_opener(NoRedirect).open(req,timeout=10) as response:
-        if json.load(response).get('code')!=0:
-            raise OSError()
+    call_api(cfg,'write.resource.device',[dict(subjectId=device,resources=resources)])
     return int(time.time()*1000)
 
 def installations(db,cfg):
@@ -63,6 +179,7 @@ def verified(h, cfg):
 
 def database(path):
     db = sqlite3.connect(path)
+    db.execute('CREATE TABLE IF NOT EXISTS connection(project TEXT PRIMARY KEY,state TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS reports(mid TEXT, device TEXT, resource TEXT, stamp INTEGER, val TEXT, PRIMARY KEY(mid,device,resource,stamp,val))')
     db.execute("CREATE TABLE IF NOT EXISTS setup(device TEXT PRIMARY KEY, position TEXT, mode TEXT, sent INTEGER)")
     return db
@@ -112,7 +229,7 @@ def snapshot(db,cfg):
         for rid,stamp,val in db.execute('SELECT resource,stamp,val FROM reports WHERE device=? ORDER BY stamp DESC,rowid DESC LIMIT 20',(device,)):
             raw.append([room,rid,stamp,val[:80]])
     events.sort(key=lambda e:e['time'],reverse=True)
-    return dict(sensors=installations(db,cfg),enabled=bool(cfg.get('api')),channels=channels,events=events[:30],raw=raw)
+    return dict(sync=cfg.get('_sync',''),sensors=installations(db,cfg),enabled=bool(cfg.get('api')),channels=channels,events=events[:30],raw=raw)
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -139,6 +256,24 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
 
     def do_POST(self):
+        if self.path=='/api/link':
+            admin=config.get('installer','')
+            if not config.get('api') or len(admin)<32 or admin==config['viewer'] or not hmac.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+admin).encode()):
+                return self.send(403,{})
+            try:
+                size=int(self.headers.get('Content-Length',0))
+                if not 0<size<=2048:
+                    raise ValueError()
+                data=json.loads(self.rfile.read(size))
+                with lock:
+                    result=link_action(config,data)
+            except AqaraError:
+                return self.send(400,{'message':'Aqara recusou o pedido. Verifica o código mais recente e a conta europeia.'})
+            except (ValueError,TypeError,KeyError,AttributeError):
+                return self.send(400,{'message':'Verifica os campos. Para novo envio aguarda 60 segundos.'})
+            except (OSError,sqlite3.Error):
+                return self.send(502,{'message':'Falha de comunicação ou armazenamento.'})
+            return self.send(200,result)
         if self.path == '/api/setup':
             admin=config.get('installer','')
             if not config.get('api') or len(admin)<32 or admin in (config['viewer'],config['token']) or not hmac.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+admin).encode()):
@@ -161,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError,sqlite3.Error):
                 return self.send(502,{})
             return self.send(200,{'accepted':True})
-        if self.path != '/aqara'  or not verified(self.headers,config):
+        if self.path != '/aqara' or not all(config.get(k) for k in ('token','appkey','secret')) or not verified(self.headers,config):
             return self.send(403,{'code':1})
         try:
             size = int(self.headers.get('Content-Length',0))
@@ -177,10 +312,33 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400,{'code':1})
         self.send(200,{'code':0})
 
+def initialise(folder):
+    from getpass import getpass
+    folder=Path(folder).expanduser().resolve()
+    folder.mkdir(mode=0o700,parents=True,exist_ok=False)
+    api=dict(appid=input('App ID: ').strip(),keyid=getpass('Key ID: ').strip(),
+             appkey=getpass('App Key: ').strip())
+    if not all(api.values()):
+        raise SystemExit('Faltam dados do projeto.')
+    cfg=dict(api=api,direct=True,viewer=secrets.token_urlsafe(32),
+             installer=secrets.token_urlsafe(32),db=str(folder/'zelar.sqlite'))
+    with (folder/'config.json').open('x') as out:
+        json.dump(cfg,out,indent=2)
+    print('Configuração privada criada. Consulta viewer e installer no ficheiro local.')
+
 if __name__ == '__main__':
     os.umask(0o077)
-    config = json.loads(Path(os.environ['ZELAR_CONFIG']).read_text())
-    if not all(config.get(k) for k in ('token','appkey','secret','viewer','devices','db')) or len(config['viewer'])<32 or config['viewer'] in [config[k] for k in ('token','appkey','secret')]:
+    import sys
+    folder=Path.home()/'.zelar-fp2'
+    if sys.argv[1:]==['--init']:
+        initialise(folder)
+        sys.exit(0)
+    config=json.loads(Path(os.environ.get('ZELAR_CONFIG',folder/'config.json')).read_text())
+    config.setdefault('devices',{})
+    config.setdefault('token','')
+    config.setdefault('secret','')
+    config.setdefault('appkey','')
+    if not all(config.get(k) for k in ('viewer','db')) or len(config['viewer'])<32 or config['viewer'] in [config[k] for k in ('token','appkey','secret')]:
         raise SystemExit('Configuração incompleta ou chave de leitura inválida')
     for s in config['devices'].values():
         if s.get('presence') and s.get('fall') and s['presence']['id']==s['fall']['id']:
@@ -188,5 +346,9 @@ if __name__ == '__main__':
         for k in ('presence','fall'):
             if s.get(k) and (not s[k]['id'] or s[k]['on']==s[k]['off']):
                 raise SystemExit('Verificar mapeamento')
+    if config.get('api'):
+        restore(config)
+        if config.get('direct'):
+            threading.Thread(target=worker,args=(config,),daemon=True).start()
     database(config['db']).close()
     ThreadingHTTPServer(('127.0.0.1',8765),Handler).serve_forever()
