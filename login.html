@@ -72,7 +72,7 @@
 <div class="line"><b id="capacity"></b><button id="activateSite" class="alt"></button></div>
 <div id="deviceBody"><details id="addDevice"><summary>＋ Associar equipamento</summary>
 <button id="find">Procurar FP2 na conta do cliente</button>
-<form id="bind" hidden><label>Equipamento<select id="found" required></select></label>
+<p id="scanResult" role="status"></p><form id="bind" hidden><label>Equipamento<select id="found" required></select></label>
 <label>Divisão<input required id="room" maxlength="90" placeholder="Ex. Sala"></label><button>Associar sensor</button></form></details>
 <div id="equipment" hidden>
 <label>Equipamentos instalados<select id="devices"></select></label>
@@ -258,14 +258,14 @@ function clearSensor(){
  $('rows').replaceChildren();$('roomTitle').textContent='';$('config').open=false;$('program').reset();$('mode').replaceChildren()
 }
 function siteView(sensor){
- clearSensor();$('addDevice').open=false;$('bind').hidden=true;$('bind').reset();$('found').replaceChildren()
+ clearSensor();$('scanResult').textContent='';$('addDevice').open=false;$('bind').hidden=true;$('bind').reset();$('found').replaceChildren()
  const s=model.sites.find(x=>x.id===$('sites').value)
  $('installation').hidden=!s
  if(!s)return
  const list=model.devices.filter(d=>d.site_id===s.id)
  $('capacity').textContent=list.length+' / 4 sensores · '+(s.active?'Ativa · a cobrar':'Inativa · sem cobrança')
  $('activateSite').textContent=s.active?'Desativar instalação':'Ativar instalação'
- $('equipment').hidden=!list.length;$('addDevice').hidden=list.length>=4
+ $('addDevice').open=!list.length;$('equipment').hidden=!list.length;$('addDevice').hidden=list.length>=4
  choose('devices',list,d=>d.room+' · '+d.name+' · '+d.slot,sensor)
 }
 async function clientView(site,sensor){
@@ -334,10 +334,18 @@ task('verify',async()=>{
  await act('verify',{code});await home();notice('Conta do cliente autorizada.')
 })
 task('find',async()=>{
- const {sensors}=await act('find')
+ $('bind').hidden=true;$('scanResult').textContent=''
+ const {sensors,seen,total,models,matched}=await act('find')
  $('found').replaceChildren(...sensors.map(s=>new Option(s.name+' · '+s.device.slice(-6),s.device)))
  $('bind').hidden=!sensors.length
- notice(sensors.length?'Seleciona o sensor e a divisão.':'Sem FP2 disponíveis nesta conta europeia.')
+ const msg=sensors.length?'Seleciona o sensor e a divisão.':
+ seen==null?'Sem FP2 disponíveis nesta conta europeia.':
+ total>seen?'A lista da Aqara está incompleta. Tenta novamente.':
+ !seen?'A Aqara devolveu zero equipamentos. Confirma no Aqara Home se o FP2 aparece nesta conta e na região Europa.':
+ matched?'Todos os FP2 encontrados já estão associados a instalações deste cliente.':
+ 'A Aqara devolveu equipamentos, mas nenhum foi reconhecido como FP2 disponível.'
+ $('scanResult').textContent=msg+(seen?' Equipamentos consultados: '+seen+'. Modelos: '+models.join(', ')+'.':'')
+ notice(msg)
 })
 task('bind',async()=>{
  await act('bind',{device:$('found').value,room:$('room').value.trim()})
