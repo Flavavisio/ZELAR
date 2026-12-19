@@ -2,11 +2,20 @@
 <title>Zelar · Acompanhamento</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:20px;max-width:980px;background:#f3f6f2;color:#123e39;font:16px/1.5 system-ui}header,form,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}strong{font-size:28px;letter-spacing:-1px}section,article,details{padding:22px;border-radius:22px;background:white;margin:10px 0}section{background:#103f39;color:white;padding:clamp(20px,5vw,46px)}h1{font-size:clamp(28px,5vw,45px);line-height:1.1;margin:14px 0;letter-spacing:-1px}small{font-size:13px;font-weight:600;letter-spacing:.04em}button,input{padding:13px 18px;font:inherit;border:0;border-radius:14px;max-width:100%}input{flex:1;min-width:0}button{background:#c9f39e;color:#123e39;font-weight:bold;cursor:pointer}header button{background:#e2ece7}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}h2{font-size:21px;margin:6px 0}.row{border-top:1px solid #e4ede8;padding:14px 0}.danger{background:#ffe5dc;color:#952c16}summary{cursor:pointer}p,article,details{overflow-wrap:anywhere}time,footer{font-size:14px;color:#516960}footer{padding:12px}a{color:inherit}button[hidden]{display:none}
-</style>
+select{font:inherit;padding:10px;max-width:100%;border-radius:10px}#install label{display:grid;gap:4px}</style>
 <header><strong>✳ Zelar</strong><small id="status">SEM LIGAÇÃO</small><button id="leave" hidden>Sair</button></header>
 <section><small>AQARA FP2　 /　 CASA</small><h1 id="title">Acompanhamento em casa</h1>
 <p id="info">Ligue-se ao servidor privado ou explore o painel com dados fictícios.</p>
 <form id="auth"><input type="password" aria-label="Chave de leitura" placeholder="Chave de leitura" required><button>Ligar</button><button type="button" id="demo">Ver exemplo</button></form></section>
+<details id="settings" hidden><summary>Instalação · Aqara FP2</summary>
+<p>Escolhe a montagem física e o modo pretendido. A mudança de modo pode interromper a deteção anterior. O teto fica registado no Zelar. A posição física tem de ser verificada no local.</p>
+<form id="install" style="display:grid">
+<label>Sensor <select id="device"></select></label>
+<label>Montagem <select id="mount" required><option value="">Escolher…</option><option value="wall">Parede</option><option value="left">Canto esquerdo</option><option value="right">Canto direito</option><option value="ceiling">Teto</option></select></label>
+<label>Modo <select id="mode" required><option value="">Escolher…</option><option value="1">Presença</option><option value="3">Posicionamento por zonas</option><option value="5">Deteção de quedas</option></select></label>
+<div id="feedback"></div>
+<input id="admin" required type="password" placeholder="Chave de instalação" aria-label="Chave de instalação">
+<button id="apply">Aplicar ao FP2</button><output id="result"></output></form></details>
 <div id="cards"></div><article><h2>Atividade recente</h2><div id="events">Sem leituras disponíveis.</div></article>
 <details><summary>Diagnóstico do sensor</summary><p>Últimos recursos recebidos por divisão, com hora e valor.</p><div id="raw"></div></details>
 <footer>Piloto experimental · Apenas enquanto o painel está aberto. Não envia pedidos de socorro. A presença não identifica a pessoa. Um fim de sinal de queda não confirma que a pessoa está bem.</footer>
@@ -17,7 +26,49 @@ const description=e=>e.kind==='fall'?(e.on?(e.suspected?'Suspeita de queda':'Que
 function add(parent,tag,text,css=''){
  const n=document.createElement(tag); n.textContent=text;n.className=css;parent.append(n);return n
 }
+let sensors=[],exampleMode=false
+function refreshSettings(reset=false){
+ const sensor=sensors.find(s=>s.device===el('device').value)
+ if(!sensor)return
+ if(reset){
+ el('mount').value=sensor.position||''
+ el('mode').value=sensor.mode||''
+ el('result').textContent=''
+ }
+ const modes={'1':'Presença','3':'Zonas','5':'Quedas','9':'Sono','17':'Gestos'}
+ const walls={'1':'Parede','2':'Canto esquerdo','3':'Canto direito'}
+ el('feedback').textContent=exampleMode?'Exemplo sem ligação ao equipamento.':'Último modo comunicado pelo sensor: '+(modes[sensor.reported]||'sem confirmação')+' · Posição comunicada: '+(walls[sensor.wall]||'sem confirmação')
+}
+el('device').onchange=()=>refreshSettings(true)
+el('mount').onchange=()=>{
+ el('mode').value=el('mount').value==='ceiling'?'5':''
+ for(const opt of el('mode').options)opt.disabled=!!opt.value&&((opt.value==='5')!==(el('mount').value==='ceiling'))
+}
+el('install').onsubmit=async ev=>{
+ ev.preventDefault()
+ const payload={device:el('device').value,position:el('mount').value,mode:el('mode').value}
+ if(exampleMode){el('result').textContent='Simulação concluída. Nenhum comando enviado.';return}
+ if(!confirm('Alterar o modo do FP2? Esta ação pode desligar a deteção anterior.'))return
+ const key=el('admin').value
+ el('admin').value=''
+ el('apply').disabled=true
+ try{
+ const r=await fetch('/api/setup',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(15000)})
+ el('result').textContent=r.ok?'Pedido aceite pela Aqara. Verifica o modo comunicado pelo sensor.':r.status===403?'Chave de instalação recusada.':'Não foi possível confirmar a configuração. Verifica o FP2 no Aqara Home.'
+ }catch{el('result').textContent='Sem resposta. Confirma o modo no Aqara Home.'}
+ finally{el('apply').disabled=false}
+}
 function draw(data,example){
+ exampleMode=!!example
+ sensors=example?[{device:'demo',room:'Sala'}]:data.sensors||[]
+ if(sensors.length&&(example||data.enabled)){
+ el('settings').hidden=false
+ el('admin').disabled=el('admin').hidden=!!example
+ el('apply').textContent=example?'Simular configuração':'Aplicar ao FP2'
+ const first=!el('device').options.length
+ if(first)sensors.forEach((s,i)=>el('device').add(new Option(s.room+' · FP2 '+(i+1),s.device)))
+ refreshSettings(first)
+ }
  el('auth').style.display='none';el('leave').hidden=false
  el('status').textContent=example?'DEMONSTRAÇÃO':'PAINEL ATUALIZADO · '+new Date().toLocaleTimeString('pt-PT')
  const alarm=data.channels.find(c=>c.kind==='fall'&&c.last?.on)
