@@ -66,3 +66,23 @@ class Pilot(unittest.TestCase):
         event=snapshot(self.db,self.cfg)['events'][0]
         self.assertFalse(event['suspected'])
         self.assertTrue(event['on'])
+
+    def test_setup(self):
+        from monitor import apply_settings
+        from unittest.mock import patch
+        import json, io
+        self.cfg.update(api=dict(appid='demo',keyid='fake',appkey='test'))
+        self.cfg['devices']['fp']['model']='lumi.motion.agl001'
+        with patch('monitor.build_opener') as opener:
+            for pos,mode,count in [('ceiling','5',1),('left','3',2),('wall','1',2)]:
+                opener.return_value.open.return_value=io.BytesIO(b'{"code":0}')
+                apply_settings(self.cfg,'fp',pos,mode)
+                request=opener.return_value.open.call_args.args[0]
+                resources=json.loads(request.data)['data'][0]['resources']
+                self.assertEqual(len(resources),count)
+                self.assertEqual(resources[0]['value'],mode)
+            with self.assertRaises(ValueError):
+                apply_settings(self.cfg,'fp','wall','5')
+            opener.return_value.open.return_value=io.BytesIO(b'{"code":123}')
+            with self.assertRaises(OSError):
+                apply_settings(self.cfg,'fp','wall','1')
