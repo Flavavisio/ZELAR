@@ -43,18 +43,23 @@ def receive(db, cfg, body):
                        (body['msgId'], device, item['resourceId'], stamp, str(item['value'])))
         db.execute('DELETE FROM reports WHERE stamp < ?', (now-7*86400000,))
 
+FP2 = {
+    'presence': dict(id='3.51.85',on='1',off='0'),
+    'fall': dict(id='4.31.85',on='1',off='0',suspected='2')
+}
+
 def snapshot(db,cfg):
     events, channels, raw = [], [], []
     for device, sensor in cfg['devices'].items():
         room = sensor['room']
         for kind in ('presence','fall'):
-            rule = sensor.get(kind)
+            rule = sensor.get(kind, FP2[kind] if sensor.get('model')=='lumi.motion.agl001' else None)
             last = None
             if rule:
-                rows = db.execute('SELECT stamp,val FROM reports WHERE device=? AND resource=? AND val IN (?,?) ORDER BY stamp DESC,rowid DESC LIMIT 30',
-                                  (device,rule['id'],rule['on'],rule['off']))
+                rows = db.execute('SELECT stamp,val FROM reports WHERE device=? AND resource=? AND val IN (?,?,?) ORDER BY stamp DESC,rowid DESC LIMIT 30',
+                                  (device,rule['id'],rule['on'],rule['off'],rule.get('suspected') if kind=='fall' else None))
                 for stamp,val in rows:
-                    event = dict(room=room,kind=kind,time=stamp,on=val==rule['on'])
+                    event = dict(room=room,kind=kind,time=stamp,on=val!=rule['off'],suspected=kind=='fall' and val==rule.get('suspected'))
                     events.append(event)
                     last = last or event
             channels.append(dict(room=room,kind=kind,mapped=bool(rule),last=last))
