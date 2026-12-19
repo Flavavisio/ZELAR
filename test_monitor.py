@@ -86,3 +86,43 @@ class Pilot(unittest.TestCase):
             opener.return_value.open.return_value=io.BytesIO(b'{"code":123}')
             with self.assertRaises(OSError):
                 apply_settings(self.cfg,'fp','wall','1')
+
+    def test_direct(self):
+        import monitor, tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch('monitor.call_api') as api:
+            cfg=dict(db=tmp+'/pilot.db',api=dict(appid='test'),devices={})
+            grant=dict(accessToken='private',refreshToken='renew',expiresIn='3600')
+            api.side_effect=[{},grant,dict(data=[dict(model='lumi.motion.agl001',did='fp'),dict(model='other',did='skip')])]
+            monitor.link_action(cfg,dict(action='send',email='test@example.org'))
+            with self.assertRaises(ValueError):
+                monitor.link_action(cfg,dict(action='send',email='test@example.org'))
+            monitor.link_action(cfg,dict(action='verify',code='example'))
+            found=monitor.link_action(cfg,dict(action='find'))['items']
+            self.assertEqual(list(found),['fp'])
+            with self.assertRaises(ValueError):
+                monitor.link_action(cfg,dict(action='bind',device='skip',room='Sala'))
+            monitor.link_action(cfg,dict(action='bind',device='fp',room='Sala'))
+            cfg['expires']=0
+            rows=[dict(subjectId='fp',resourceId='4.31.85',value='2',timeStamp=self.t)]
+            api.side_effect=[dict(grant,accessToken='new'),rows,rows]
+            monitor.sync(cfg)
+            monitor.sync(cfg)
+            restored=dict(db=cfg['db'],api=cfg['api'])
+            monitor.restore(restored)
+            self.assertEqual(restored['token'],'new')
+            with monitor.closing(database(cfg['db'])) as db:
+                state=snapshot(db,restored)
+                self.assertEqual(len(state['events']),1)
+                self.assertTrue(state['events'][0]['suspected'])
+                self.assertNotIn('private',str(state))
+                self.assertNotIn('renew',str(state))
+
+    def test_rejected_code(self):
+        import monitor
+        from unittest.mock import patch
+        with patch('monitor.call_api',side_effect=monitor.AqaraError()):
+            self.cfg['_pending']=('test@example.org',time.time()+300)
+            with self.assertRaises(monitor.AqaraError):
+                monitor.link_action(self.cfg,dict(action='verify',code='wrong'))
+            self.assertEqual(self.cfg['token'],'abc')
