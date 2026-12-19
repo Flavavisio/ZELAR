@@ -26,8 +26,8 @@
 <p>Usa o e-mail da conta europeia onde o FP2 está instalado. Ao autorizar novamente, terás de voltar a escolher o sensor.</p>
 <form id="send"><label>E-mail da Aqara<input type="email" required id="account" autocomplete="email"></label><button id="sendBtn">Receber código</button></form>
 <p id="delivery" role="status"></p>
-<button class="alt" type="button" id="resume">Já tenho um código do Zelar</button>
-<form id="verify" hidden><label>Código enviado pela Aqara<input id="code" type="password" autocomplete="one-time-code" inputmode="numeric" required></label><button>Autorizar conta</button></form>
+<button class="alt" type="button" id="resume">Já tenho um código</button>
+<form id="verify" hidden><label><input id="consoleCode" type="checkbox" style="width:auto"> Código pedido na consola Aqara Developer para o e-mail do Zelar</label><label>Código enviado pela Aqara<input id="code" type="password" autocomplete="one-time-code" inputmode="numeric" required></label><button>Autorizar conta</button></form>
 </details>
 <details id="choose"><summary>Escolher sensor e divisão</summary>
 <button id="find" class="alt">Procurar sensores FP2</button>
@@ -59,6 +59,7 @@ async function request(path,data,method='POST',auth=true){
  if(data.action==='send')throw Error('Confirma o e-mail e aguarda um minuto entre pedidos. Se já tens um código, podes introduzi-lo abaixo.')
  if(data.action==='verify')throw Error('Código expirado ou sem pedido ativo. Pede um novo código no Zelar.')
  }
+ if(res.status===502&&data.action==='verify')throw Error('A Aqara recusou a validação. Verifica o código mais recente e a origem do pedido.')
  if(res.status===401)throw Error('Sessão inválida. Sai e volta a entrar.')
  if(res.status===403)throw Error('Esta conta não tem acesso ao piloto.')
  throw Error(result.error||'Não foi possível consultar a Aqara.')
@@ -113,20 +114,20 @@ function countdown(){
 }
 $('resume').onclick=()=>{$('verify').hidden=false;$('code').focus()}
 task('send',async()=>{
- const email=$('account').value.trim()
+ const email=$('account').value.trim().toLowerCase()
  $('delivery').textContent=''
  const result=await call('send',{email})
  if(result.sent!==true)throw Error('A Aqara não confirmou o pedido. Tenta novamente mais tarde.')
  retryAt=Date.now()+60000
  clearInterval(timer);timer=setInterval(countdown,1000)
- $('verify').hidden=false;$('resume').hidden=true
+ $('consoleCode').checked=false;$('verify').hidden=false;$('resume').hidden=true
  $('delivery').textContent='Pedido aceite pela Aqara para '+email+' às '+new Date().toLocaleTimeString('pt-PT')+'. Verifica a caixa de entrada e o correio indesejado. Usa o código mais recente nos próximos 10 minutos.'
  notice('Pedido aceite. Falta confirmar o código.')
  $('code').focus()
 })
 task('verify',async()=>{
  const code=$('code').value.trim();$('code').value=''
- await call('verify',{code})
+ await call('verify',{code,fromConsole:$('consoleCode').checked})
  clearInterval(timer);retryAt=0;$('sendBtn').textContent='Receber código'
  $('resume').hidden=false;$('delivery').textContent=''
  $('rows').replaceChildren();$('roomTitle').textContent='Últimas leituras'
