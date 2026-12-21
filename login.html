@@ -2,7 +2,7 @@
 <html lang="pt-PT"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://kimqfemzbikhcphwwuax.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://kimqfemzbikhcphwwuax.supabase.co; base-uri 'none'; form-action 'none'">
 <title>Zelar · Administração</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:680px;background:#f3f5ef;color:#143d37;font:16px/1.5 system-ui;padding:20px}header{display:flex;align-items:center;justify-content:space-between;margin:10px 0 24px}strong{font-size:27px;letter-spacing:-1px}main{background:white;border-radius:26px;box-shadow:0 12px 40px #183e3710;overflow:hidden}article{background:#10493f;color:white;padding:28px}h1{font-size:clamp(26px,5vw,36px);line-height:1.2;margin:8px 0}article small{color:#d1f6b6;letter-spacing:2px}section{padding:0 26px 26px}p{margin:10px 0}button,input,select{font:inherit;padding:13px;border-radius:12px;width:100%;margin-top:7px;min-width:0}input,select{border:1px solid #bdcec8;background:white;color:inherit}button{background:#15584c;color:white;font-weight:650;border:0;cursor:pointer;margin-top:16px}button:disabled{opacity:.55}button.alt{background:#e2eee8;color:#12483e}header button{width:auto;margin:0}label{display:block;margin:14px 0 0;font-weight:600}footer,time{color:#49675f;font-size:14px}footer{padding:20px 4px}summary{cursor:pointer;font-weight:650}details{margin-top:20px;border-top:1px solid #dde6df;padding-top:16px}#msg{padding:15px 26px;margin:0;background:#e6f3dd;overflow-wrap:anywhere}#msg:empty{display:none}#msg.bad,.alert{background:#fff0e7;color:#91361c}#rows div{padding:15px;border-radius:14px;margin-top:12px;background:#eef5f1}#rows .alert{background:#fff0e7}b,time{display:block}h2{font-size:21px;overflow-wrap:anywhere}
@@ -29,7 +29,7 @@
 .sidebar-bottom{margin-top:auto;border-top:1px solid #ffffff22;padding:20px 0}
 #shade{position:fixed;inset:0;background:#102e2977;z-index:10;margin:0;border-radius:0}
 @media(max-width:850px){.inside main{margin:0 16px}.inside footer,.inside header{margin-left:0}.inside header{padding:0 14px;height:64px}.inside #drawerBtn{display:block;width:auto;margin:0}.sidebar{transform:translateX(-100%);transition:transform .2s}.sidebar.open{transform:none}.inside #crumb{font-size:12px}.workspace-label{margin-top:30px}}
-</style></head>
+#realPlan{margin:16px 0;background:white;border-radius:20px;border:1px solid #dce8df;padding:14px;overflow:hidden}#realPlan iframe{border:0;width:100%;height:clamp(310px,46vw,500px);border-radius:16px}#realPlan h2{margin:0 0 10px}#realPlan small{display:block;color:#47675e;margin:6px 0}#signals>div{background:#edf6f1;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}#signals .warn{background:#fff0e7;color:#91361c}#realPlan button{margin-top:6px;padding:9px}#realPlan .actions{display:flex;gap:8px;flex-wrap:wrap}#realPlan button{width:auto}</style></head>
 <body>
 <button id="shade" hidden aria-label="Fechar menu"></button>
 <aside id="sidebar" class="sidebar" hidden><a class="brand" href="index.html"><span class="brand-icon">✦</span> Zelar.</a><div class="workspace-label" id="workspace"></div><nav class="side-nav" id="roleNav" aria-label="Menu do perfil"></nav><div class="sidebar-bottom"><button id="exitSide">↩ Terminar sessão</button></div></aside>
@@ -46,7 +46,7 @@
 <button>Ativar acesso</button></form></section>
 <section id="home" hidden>
 <nav><button class="alt" id="reload">↻ Atualizar</button><span id="who"></span></nav>
-<div id="metrics"></div><div id="viewContent"></div>
+<div id="metrics"></div><div id="overviewPlan"></div><div id="viewContent"></div>
 <div id="super" hidden>
 <details id="invitePanel"><summary>＋ Nova empresa gestora</summary>
 <form id="invite"><label>Empresa<input id="companyName" maxlength="90" required></label><label>E-mail do administrador<input type="email" id="companyMail" required></label><label>Preço por instalação (€)<input id="rate" type="number" step=".01" min="0" max="1000000" placeholder="Definir mais tarde"></label><button>Criar empresa e enviar convite</button></form></details>
@@ -70,7 +70,7 @@
 <label id="siteLabel">Instalações<select id="sites"></select></label>
 <div id="siteBody"><div id="installation" hidden>
 <div class="line"><b id="capacity"></b><button id="activateSite" class="alt"></button></div>
-<div id="deviceBody"><details id="addDevice"><summary>＋ Associar equipamento</summary>
+<div id="sitePlan"></div><div id="deviceBody"><details id="addDevice"><summary>＋ Associar equipamento</summary>
 <button id="find">Procurar FP2 na conta do cliente</button>
 <p id="scanResult" role="status"></p><form id="bind" hidden><label>Equipamento<select id="found" required></select></label>
 <label>Divisão<input required id="room" maxlength="90" placeholder="Ex. Sala"></label><button>Associar sensor</button></form></details>
@@ -154,6 +154,7 @@ function panel(key){
  $('newSite').hidden=key!=='sites'
  $('siteLabel').hidden=!['sites','devices'].includes(key)
  $('siteBody').hidden=!['sites','devices'].includes(key)
+ showPlan()
  $('deviceBody').hidden=key!=='devices'
  $('activateSite').hidden=key!=='sites'
  const area=$('viewContent');area.replaceChildren()
@@ -311,7 +312,7 @@ task('client',async()=>{
  $('client').reset();await home({client:id});notice('Cliente criado. Autoriza a conta Aqara desta pessoa.')
 })
 task('clients',async()=>{await clientView();panel(view);notice()})
-task('sites',async()=>{siteView();notice()})
+task('sites',async()=>{siteView();showPlan();notice()})
 task('devices',async()=>{clearSensor();notice()})
 task('site',async()=>{
  const {id}=await act('site',{name:$('siteName').value})
@@ -395,6 +396,80 @@ task('read',async()=>{
  }
  notice('Consulta concluída. Verifica a data de cada sinal.')
 })
+let resumePlan,cycle=0,timer,frameEl,lights=[],reading=false
+const roomIndex=name=>({sala:0,'sala de estar':0,cozinha:1,quarto:2,'casa de banho':3,wc:3})[name.trim().toLowerCase()]
+function signalMap(){frameEl?.contentWindow?.postMessage(lights,'*')}
+window.addEventListener('message',e=>{if(e.source===frameEl?.contentWindow&&e.data==='plan-ready')signalMap()})
+function showPlan(){
+ const ticket=++cycle
+ resumePlan=null;clearTimeout(timer);$('realPlan')?.remove();frameEl=null;lights=[]
+ if(model.role!=='admin'||!['overview','sites'].includes(view))return
+ const {client,site}=context(),house=model.sites.find(x=>x.id===site&&x.client_id===client)
+ if(!house)return
+ const sensors=model.devices.filter(d=>d.site_id===site)
+ const box=add($(view==='overview'?'overviewPlan':'sitePlan'),'div','');box.id='realPlan'
+ add(box,'small',model.clients.find(c=>c.id===client)?.name+' · '+(house.active?'Ativa':'Inativa'))
+ add(box,'h2',house.name+' · Planta 3D')
+ const frame=frameEl=document.createElement('iframe')
+ frame.title='Planta ilustrativa da instalação';frame.setAttribute('sandbox','allow-scripts');frame.src='casa-fp2.html';box.append(frame)
+ add(box,'small','Planta ilustrativa · ● Presença   ○ Ausência   ⚠ Queda ou suspeita   ? Sem leitura')
+ const status=add(box,'small',''),list=add(box,'div','');list.id='signals';list.setAttribute('aria-live','polite')
+ const actions=add(box,'div','','actions')
+ if(view==='overview')add(actions,'button','Abrir instalação','alt').onclick=()=>panel('sites')
+ add(actions,'button','Equipamentos','alt').onclick=()=>panel('devices')
+ if(!sensors.length){status.textContent='Sem sensores associados.';return}
+ const btn=add(actions,'button','Atualizar leituras')
+ btn.onclick=()=>poll(true)
+ const history=add(box,'details','');add(history,'summary','Histórico de alterações nesta vista')
+ const log=add(history,'div','');log.textContent='Sem alterações desde a abertura.'
+ const previous=new Map()
+ async function poll(manual=false){
+ if(ticket!==cycle)return
+ clearTimeout(timer)
+ if(document.hidden)return
+ if(reading||busy){timer=setTimeout(()=>poll(manual),800);return}
+ if(!house.active&&!manual){status.textContent='Instalação inativa · atualização automática desligada.';return}
+ reading=true;btn.disabled=true;status.textContent='A consultar a Aqara…'
+ try{
+ const next=[],cards=document.createDocumentFragment()
+ let failed=0
+ for(const d of sensors){
+ if(ticket!==cycle)return
+ const card=add(cards,'div',''),idx=roomIndex(d.room)
+ add(card,'b',d.room+' · '+d.name)
+ let v='u'
+ try{
+ const {readings}=await call('read',{client,site,sensor:d.id})
+ if(ticket!==cycle)return
+ const latest=id=>readings.filter(x=>x.id===id).sort((a,b)=>b.time-a.time)[0]
+ const p=latest('3.51.85'),f=latest('4.31.85')
+ const stamp=x=>new Date(x.time<1e12?x.time*1000:x.time).toLocaleString('pt-PT')
+ v=({'1':'p','0':'a'})[p?.value]||'u'
+ const label={p:'Presença detetada',a:'Ausência indicada',u:'Sem leitura de presença'}[v]
+ add(card,'span',label+(p?' · '+stamp(p):''))
+ let alert=''
+ if(f&&['1','2'].includes(f.value)){
+ v='f';card.className='warn';alert=f.value==='1'?'Queda assinalada':'Suspeita de queda';add(card,'b',alert+' · '+stamp(f))
+ }
+ const state=label+' '+alert
+ if(previous.has(d.id)&&previous.get(d.id)!==state){
+ if(!log.childElementCount)log.textContent=''
+ log.prepend(add(log,'p',new Date().toLocaleTimeString('pt-PT')+' · '+d.room+' · '+state))
+ if(log.childElementCount>50)log.lastChild.remove()
+ }
+ previous.set(d.id,state)
+ }catch(e){failed++;add(card,'span','Leitura indisponível. Consulta o sensor em Equipamentos.')}
+ if(Number.isInteger(idx)){if('aupf'.indexOf(v)>'aupf'.indexOf(next[idx]||'-'))next[idx]=v}
+ else add(card,'small','Divisão sem posição na planta.')
+ }
+ if(ticket!==cycle)return
+ lights=next;signalMap();list.replaceChildren(cards)
+ status.textContent=(failed?'Falha de leitura · ':'Consulta · ')+new Date().toLocaleTimeString('pt-PT')+(house.active?' · Atualização a cada 2 min com a página visível':'')+' · Último sinal comunicado por divisão.'
+ }finally{reading=false;btn.disabled=false;if(ticket===cycle&&house.active)timer=setTimeout(()=>poll(),120000)}
+ }
+ resumePlan=()=>poll();poll()
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumePlan?.()})
 if(token){
  expires=Date.now()+Number(fragment.get('expires_in')||3600)*1000
  $('login').hidden=true;$('activate').hidden=false;$('leave').hidden=false
