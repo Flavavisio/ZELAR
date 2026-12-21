@@ -5,9 +5,9 @@ const rooms=[{id:1,name:"Sala",icon:"▣",center:[-4.3,-0.7],label:[-4.6,-1.7],c
  {id:3,name:"Quarto",icon:"▰",center:[3.5,2.5],label:[4.2,2.4],color:0xe4e0d8},
  {id:4,name:"Casa de banho",icon:"◉",center:[-1,3.4],label:[-1.5,3.5],color:0xd9e6e4}];
 let labels=new Map(),scene,camera,renderer,controls,THREE;
-for(let r of rooms){let el=document.createElement('span');$('scene').append(el);labels.set(r.id,el)}
+for(let r of rooms){let el=document.createElement('span');el.className="floating-room";$('scene').append(el);labels.set(r.id,el)}
 function paint(data){rooms.forEach((r,i)=>{let el=labels.get(r.id),v=data[i];el.dataset.v=v||'';el.textContent=({p:'● ',f:'⚠ ',a:'○ ',u:'? '}[v]||'')+r.name})}
-paint([]);onmessage=e=>{if(e.source===parent&&Array.isArray(e.data))paint(e.data)};parent.postMessage('plan-ready','*')
+paint([]);onmessage=e=>{if(e.source===parent&&Array.isArray(e.data))paint(e.data)};if(parent!==window)parent.postMessage("plan-ready","*")
 function fallback(){
 $('scene').querySelector('canvas')?.remove();document.querySelector('nav').hidden=true
 let note=$('sceneFallback')||$('scene').appendChild(document.createElement('div'));note.id='sceneFallback';note.textContent='Vista alternativa · 3D indisponível'
