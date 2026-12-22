@@ -230,7 +230,18 @@ Deno.serve(async req=>{
     }
     assertZ(a==='read');
     const ids=['3.51.85','4.31.85','14.49.85','14.57.85'];
-    const rows=await aqara('query.resource.value',{resources:[{subjectId:sensor.did,resourceIds:ids}]},s.token);
+    const readIds=(resourceIds:string[])=>aqara('query.resource.value',{resources:[{subjectId:sensor.did,resourceIds}]},s.token);
+    const rows=await readIds(ids);
+    if(input.detail===true){
+      const extra=['0.4.85','4.22.85','4.22.700'];
+      if(rows.some((r:any)=>r.subjectId===sensor.did&&r.resourceId==='14.49.85'&&String(r.value)==='3'))
+        extra.push(...Array.from({length:30},(_,i)=>'3.'+(i+1)+'.85'));
+      try{
+        const more=await readIds(extra);
+        rows.push(...more.filter((r:any)=>extra.includes(r.resourceId)));
+        ids.push(...extra);
+      }catch{ /* Keep the basic presence and fall readings available. */ }
+    }
     return ok({room:sensor.room,readings:rows.filter((r:any)=>r.subjectId===sensor.did&&ids.includes(r.resourceId)&&r.value!=null&&Number(r.timeStamp)>0).map((r:any)=>({id:r.resourceId,time:Number(r.timeStamp),value:String(r.value)}))});
   }catch(e){
     const reason=e instanceof Error?e.message:'';
