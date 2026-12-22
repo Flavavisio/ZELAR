@@ -61,7 +61,8 @@
 <button>Criar ficha</button></form></details>
 <label>Clientes<select id="clients"></select></label>
 <div id="profile" hidden>
-<details id="connect"><summary>Ligação Aqara Home</summary>
+<div id="clientConnection"></div>
+<details id="connect"><summary>Ligar conta Aqara Home</summary>
 <p id="account"></p><p id="connection"></p>
 <button id="send">Receber código por e-mail</button>
 <details><summary>O e-mail não chegou?</summary><p>Verifica o correio indesejado e confirma a conta Aqara Home na região Europa. Após um minuto podes experimentar uma autorização de uma hora. Usa apenas o código mais recente.</p><button class="alt" id="shortSend">Pedir novo código com autorização de 1 hora</button></details><button class="alt" id="manualCode">Já tenho um código da Aqara</button><form id="verify" hidden><label>Código enviado pela Aqara<input required autocomplete="one-time-code" inputmode="numeric" id="code" type="password"></label><button>Autorizar esta conta</button></form>
@@ -70,8 +71,9 @@
 <label id="siteLabel">Instalações<select id="sites"></select></label>
 <div id="siteBody"><div id="installation" hidden>
 <div class="line"><b id="capacity"></b><button id="activateSite" class="alt"></button></div>
-<div id="sitePlan"></div><div id="deviceBody"><details id="addDevice"><summary>＋ Associar equipamento</summary>
-<button id="find">Procurar FP2 na conta do cliente</button>
+<div id="siteConnection"></div><div id="deviceBody" tabindex="-1"><details id="addDevice"><summary>＋ Associar equipamento</summary>
+<p id="aqaraRequired" role="status"></p>
+<button id="find" hidden>Procurar FP2 na conta Aqara Home</button>
 <p id="scanResult" role="status"></p><form id="bind" hidden><label>Equipamento<select id="found" required></select></label>
 <label>Divisão<input required id="room" maxlength="90" placeholder="Ex. Sala"></label><button>Associar sensor</button></form></details>
 <div id="equipment" hidden>
@@ -83,7 +85,7 @@
 <label>Modo de funcionamento<select id="mode" required></select></label>
 <p class="hint">O modo de quedas requer montagem no teto e desativa a deteção normal de presença e zonas. Confirma a montagem no local. O comando de teto altera apenas o modo.</p><button>Aplicar ao equipamento</button></form></details>
 <button id="remove" class="alt">Desassociar deste local</button>
-</div></div></div></div>
+</div></div><div id="sitePlan"></div></div></div>
 </div></div></section></main>
 <footer>Zelar · A consulta apresenta a última leitura comunicada pelo sensor. Não existe vigilância contínua nem envio automático de socorro.</footer>
 <script>
@@ -149,13 +151,15 @@ function panel(key){
  $('admin').hidden=root||!['clients','sites','connect','devices'].includes(key)
  $('metrics').hidden=key!=='overview'
  $('newClient').hidden=key!=='clients'
- $('connect').hidden=!['clients','connect'].includes(key)
- $('connect').open=key==='connect'||(key==='clients'&&!$('verify').hidden)
+ const inInstallation=['sites','devices'].includes(key)
+ $(inInstallation?'siteConnection':'clientConnection').append($('connect'))
+ $('connect').hidden=!inInstallation&&!['clients','connect'].includes(key)
+ $('connect').open=key==='connect'||(inInstallation&&connectionState!=='linked')||(key==='clients'&&!$('verify').hidden)
  $('newSite').hidden=key!=='sites'
  $('siteLabel').hidden=!['sites','devices'].includes(key)
  $('siteBody').hidden=!['sites','devices'].includes(key)
  showPlan()
- $('deviceBody').hidden=key!=='devices'
+ $('deviceBody').hidden=!inInstallation
  $('activateSite').hidden=key!=='sites'
  const area=$('viewContent');area.replaceChildren()
  function line(title,desc,action){
@@ -269,7 +273,15 @@ function siteView(sensor){
  $('addDevice').open=!list.length;$('equipment').hidden=!list.length;$('addDevice').hidden=list.length>=4
  choose('devices',list,d=>d.room+' · '+d.name+' · '+d.slot,sensor)
 }
+let connectionState='unknown'
+function updateConnection(state){
+ connectionState=state
+ $('aqaraRequired').hidden=state==='linked'
+ $('find').hidden=state!=='linked'
+ $('aqaraRequired').textContent=state==='unknown'?'A verificar a autorização da conta Aqara Home.':'Autoriza a conta Aqara Home acima para procurar o FP2.'
+}
 async function clientView(site,sensor){
+ updateConnection('unknown')
  const c=model.clients.find(x=>x.id===$('clients').value)
  $('profile').hidden=!c
  $('connect').open=$('newSite').open=false;$('verify').hidden=true;$('code').value=''
@@ -279,6 +291,7 @@ async function clientView(site,sensor){
  choose('sites',model.sites.filter(x=>x.client_id===c.id),s=>s.name+' · '+(s.active?'Ativa':'Inativa'),site)
  siteView(sensor)
  const state=await act('status')
+ updateConnection(state.linked?'linked':state.pending?'pending':'unlinked')
  $('connection').textContent=state.pending?'A aguardar o código':state.linked?'Conta autorizada':'Por autorizar'
  $('send').textContent=state.pending?'Reenviar código':state.linked?'Renovar autorização':'Receber código por e-mail'
  $('verify').hidden=!state.pending;$('connect').open=!state.linked||state.pending
@@ -585,7 +598,8 @@ function showPlan(){
  const status=add(box,'small',''),list=add(box,'div','');list.id='signals';list.setAttribute('aria-live','polite')
  const actions=add(box,'div','','actions')
  if(model.role==='admin'&&view==='overview')add(actions,'button','Abrir instalação','alt').onclick=()=>panel('sites')
- if(model.role==='admin')add(actions,'button','Equipamentos','alt').onclick=()=>panel('devices')
+ if(model.role==='admin'&&view==='sites')add(actions,'button','Equipamentos','alt').onclick=()=>{$('deviceBody').scrollIntoView({block:'start'});$('deviceBody').focus({preventScroll:true})}
+ if(model.role==='admin'&&view==='overview')add(actions,'button','Equipamentos','alt').onclick=()=>panel('devices')
  if(!sensors.length){status.textContent='Sem sensores associados.';return}
  const btn=add(actions,'button','Atualizar leituras')
  btn.onclick=()=>poll(true)
