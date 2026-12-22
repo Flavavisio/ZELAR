@@ -488,6 +488,40 @@ function recordSignal(previous,key,row,labels){
  previous.set(key,{time,value:row.value})
  return old&&old.value!==row.value?{time,label:labels[row.value]}:null
 }
+function fpDetails(card,latest,stamp,previous,key,events,room){
+ const lux=latest('0.4.85')
+ const when=r=>{
+  const age=Date.now()-(r.time<1e12?r.time*1000:r.time)
+  return stamp(r)+(age>180000||age< -5000?' · fora do intervalo atual':'')
+ }
+ add(card,'small',lux&&lux.value.trim()&&Number.isFinite(+lux.value)&&+lux.value>=0?
+  'Luz ambiente · '+Number(lux.value).toLocaleString('pt-PT')+' lx · '+when(lux):'Luz ambiente sem leitura')
+ if(latest('14.49.85')?.value!=='3')return
+ const zones=[]
+ for(let i=1;i<=30;i++){
+  const r=latest('3.'+i+'.85')
+  if(!r||!['0','1'].includes(r.value))continue
+  const name='Zona '+i
+  const ev=recordSignal(previous,key+':zone'+i,r,{'0':name+' · ausência','1':name+' · presença'})
+  if(ev)events.push({...ev,room})
+  zones.push(name+' · '+(r.value==='1'?'presença':'ausência')+' · '+when(r))
+ }
+ if(zones.length){
+  const panel=add(card,'details','')
+  add(panel,'summary','Últimas leituras por zona ('+zones.length+')')
+  for(const z of zones)add(panel,'p',z)
+ }else add(card,'small','Sem leituras por zona')
+ const pos=latest('4.22.700')
+ let points=[]
+ try{
+  const data=JSON.parse(pos.value)
+  points=(Array.isArray(data)?data:[data]).filter(p=>p&&[1,'1'].includes(p.state)&&
+   ![1,'1'].includes(p.targetType)&&Number.isFinite(p.x)&&Number.isFinite(p.y))
+ }catch{}
+ if(points.length){
+  for(const p of points.slice(0,5))add(card,'small','Última posição reportada · X '+p.x+' · Y '+p.y+' · '+when(pos))
+ }else add(card,'small',latest('4.22.85')?.value==='0'?'Envio de coordenadas desligado':'Sem posição disponível')
+}
 function showPlan(){
  const ticket=++cycle
  resumePlan=null;clearTimeout(timer);$('realPlan')?.remove();frameEl=null;lights=[]
@@ -531,7 +565,7 @@ function showPlan(){
  add(card,'b',d.room+' · '+d.name)
  let v='u'
  try{
- const {readings}=await call('read',{client,site,sensor:d.id})
+ const {readings}=await call('read',{client,site,sensor:d.id,detail:true})
  if(ticket!==cycle)return
  const latest=id=>readings.filter(x=>x.id===id).sort((a,b)=>b.time-a.time)[0]
  const p=latest('3.51.85'),f=latest('4.31.85')
@@ -543,6 +577,7 @@ function showPlan(){
  if(f&&['1','2'].includes(f.value)){
  v='f';card.className='warn';alert=f.value==='1'?'Queda assinalada':'Suspeita de queda';add(card,'b',alert+' · '+stamp(f))
  }
+ fpDetails(card,latest,stamp,previous,d.id,events,d.room)
  for(const event of [
  recordSignal(previous,d.id+':presence',p,{'0':'Ausência indicada','1':'Presença detetada'}),
  recordSignal(previous,d.id+':fall',f,{'0':'Fim do sinal de queda','1':'Queda assinalada','2':'Suspeita de queda'})
