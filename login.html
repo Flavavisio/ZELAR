@@ -480,6 +480,14 @@ function siteTools(box,house,sensors,ctx){
  return values=>{states=values;if(!start)draw()}
 }
 
+function recordSignal(previous,key,row,labels){
+ if(!row||!Object.hasOwn(labels,row.value)||!Number.isFinite(row.time)||row.time<=0)return null
+ const time=row.time<1e12?row.time*1000:row.time
+ const old=previous.get(key)
+ if(old&&time<=old.time)return null
+ previous.set(key,{time,value:row.value})
+ return old&&old.value!==row.value?{time,label:labels[row.value]}:null
+}
 function showPlan(){
  const ticket=++cycle
  resumePlan=null;clearTimeout(timer);$('realPlan')?.remove();frameEl=null;lights=[]
@@ -505,7 +513,8 @@ function showPlan(){
  btn.onclick=()=>poll(true)
  const history=add(box,'details','');add(history,'summary','Histórico de alterações nesta vista')
  const log=add(history,'div','');log.textContent='Sem alterações desde a abertura.'
- const previous=new Map()
+ add(history,'small','Alterações observadas enquanto esta vista está aberta. Podem faltar movimentos entre consultas. Não identifica pessoas.')
+ const previous=new Map(),events=[]
  async function poll(manual=false){
  if(ticket!==cycle)return
  clearTimeout(timer)
@@ -534,17 +543,18 @@ function showPlan(){
  if(f&&['1','2'].includes(f.value)){
  v='f';card.className='warn';alert=f.value==='1'?'Queda assinalada':'Suspeita de queda';add(card,'b',alert+' · '+stamp(f))
  }
- const state=label+' '+alert
- if(previous.has(d.id)&&previous.get(d.id)!==state){
- if(!log.childElementCount)log.textContent=''
- log.prepend(add(log,'p',(p?stamp(p):'Consulta '+new Date().toLocaleTimeString('pt-PT'))+' · '+d.room+' · '+state))
- if(log.childElementCount>50)log.lastChild.remove()
+ for(const event of [
+ recordSignal(previous,d.id+':presence',p,{'0':'Ausência indicada','1':'Presença detetada'}),
+ recordSignal(previous,d.id+':fall',f,{'0':'Fim do sinal de queda','1':'Queda assinalada','2':'Suspeita de queda'})
+ ])if(event)events.push({...event,room:d.room})
+ if(events.length){
+ events.sort((a,b)=>b.time-a.time);events.splice(50);log.replaceChildren()
+ for(const e of events)add(log,'p',new Date(e.time).toLocaleString('pt-PT')+' · '+e.room+' · '+e.label)
  }
- previous.set(d.id,state)
  }catch(e){failed++;add(card,'span','Leitura indisponível. Consulta o sensor em Equipamentos.')}
  states[d.id]=v
  if(Number.isInteger(idx)){if('aupf'.indexOf(v)>'aupf'.indexOf(next[idx]||'-'))next[idx]=v}
- else add(card,'small','Divisão sem posição na planta.')
+ else if(!house.floorplan?.length)add(card,'small','Divisão sem posição na planta.')
  }
  if(ticket!==cycle)return
  paintPlan(states);lights=next;signalMap();list.replaceChildren(cards)
