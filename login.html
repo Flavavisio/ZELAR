@@ -413,13 +413,20 @@ let resumePlan,cycle=0,timer,frameEl,lights=[],reading=false
 const roomIndex=name=>({sala:0,'sala de estar':0,cozinha:1,quarto:2,'casa de banho':3,wc:3})[name.trim().toLowerCase()]
 function signalMap(){frameEl?.contentWindow?.postMessage(lights,'*')}
 window.addEventListener('message',e=>{if(e.source===frameEl?.contentWindow&&e.data==='plan-ready')signalMap()})
+function locateFP2([a,b,c,d,e,f],point){
+ const det=(c-a)*(f-b)-(d-b)*(e-a)
+ if(!Number.isFinite(det)||Math.abs(det)<1e-8)return null
+ const u=((point.x-a)*(f-b)-(point.y-b)*(e-a))/det
+ const v=((c-a)*(point.y-b)-(d-b)*(point.x-a))/det
+ return u>=0&&u<=1&&v>=0&&v<=1?[100*u,100*v]:null
+}
 function siteTools(box,house,sensors,ctx){
  const admin=model.role==='admin',plan=structuredClone(house.floorplan||[])
  const action=(parent,text,fn)=>{const b=add(parent,'button',text,'alt');b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){notice(e.message,true)}finally{b.disabled=false}};return b}
  const request=(action,data={})=>call(action,{...ctx,...data})
  const panel=add(box,'div','')
  const tools=add(panel,'div','','actions')
- let mode='',start,ghost,states={}
+ let mode='',start,ghost,states={},positions={}
  const board=add(panel,'div','')
  board.style.cssText='position:relative;aspect-ratio:4/3;background-color:#f6faf8;background-image:linear-gradient(#dceae4 1px,transparent 1px),linear-gradient(90deg,#dceae4 1px,transparent 1px);background-size:5% 5%;border:1px solid #aac9bd;margin:14px 0;overflow:hidden'
  const label=add(panel,'small','')
@@ -435,10 +442,18 @@ function siteTools(box,house,sensors,ctx){
  const d=sensors.find(d=>d.id===p.id);if(!d)continue
  const dot=add(tile,'span','◉ '+d.slot)
  dot.style.cssText='position:absolute;transform:translate(-50%,-50%);color:#063e35;left:'+p.x+'%;top:'+p.y+'%;font-weight:bold'
+ if(p.axes)for(const point of positions[p.id]||[]){
+ const xy=locateFP2(p.axes,point),left=point.until-Date.now()
+ if(!xy||left<=0)continue
+ const marker=add(tile,'span','')
+ marker.title='Posição estimada · FP2 '+d.slot+' · '+new Date(point.until-30000).toLocaleTimeString('pt-PT')
+ marker.style.cssText='position:absolute;width:14px;height:14px;border:2px solid white;background:#1455cf;border-radius:50%;box-shadow:0 0 0 4px #1455cf30;transform:translate(-50%,-50%);left:'+xy[0]+'%;top:'+xy[1]+'%'
+ setTimeout(()=>marker.remove(),left)
+ }
  }
  }
  board.style.touchAction=mode?'none':'auto'
- label.textContent=mode==='room'?'Arrasta na grelha para desenhar uma divisão.':mode?'Toca na planta para colocar o FP2.':plan.length?'◉ Sensor · Verde: presença · Coral: sinal de queda · Branco: consultar leitura':''
+ label.textContent=mode==='room'?'Arrasta na grelha para desenhar uma divisão.':mode?'Toca na planta para colocar o FP2.':plan.length?'◉ Sensor · Azul: posição estimada nos últimos 30 s · Verde: presença · Coral: sinal de queda · Branco: consultar leitura':''
  }
  draw()
  if(admin&&view==='sites'){
@@ -446,6 +461,30 @@ function siteTools(box,house,sensors,ctx){
  action(tools,'Desenhar divisão',()=>{if(!name.value.trim())throw Error('Indica o nome da divisão.');mode='room';draw()})
  for(const d of sensors)action(tools,'Posicionar FP2 '+d.slot+' · '+d.room,()=>{mode=d.id;draw()})
  const undo=[]
+ for(const d of sensors){
+ const findPin=()=>plan.flatMap(r=>r.pins).find(p=>p.id===d.id)
+ const config=add(panel,'details','')
+ add(config,'summary','Calibrar posição · FP2 '+d.slot+' · '+d.room)
+ add(config,'p','Posiciona o sensor na planta. Com uma pessoa de cada vez, regista X e Y nos três cantos indicados da divisão. Usa Atualizar leituras em cada canto. Aplica e guarda a planta.')
+ const fields=[]
+ for(const corner of ['Superior esquerdo','Superior direito','Inferior esquerdo']){
+ const row=add(config,'div','','actions')
+ add(row,'b',corner)
+ for(const axis of ['X','Y']){
+ const field=add(row,'input','')
+ field.type='number';field.step='any';field.placeholder=axis
+ field.setAttribute('aria-label',corner+' '+axis)
+ fields.push(field)
+ }
+ }
+ config.ontoggle=()=>{if(config.open)fields.forEach((field,i)=>field.value=findPin()?.axes?.[i]??'')}
+ action(config,'Aplicar calibração',()=>{
+ const pin=findPin(),axes=fields.map(field=>field.valueAsNumber)
+ if(!pin)throw Error('Posiciona primeiro o FP2.')
+ if(!axes.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e7)||!locateFP2(axes,{x:axes[0],y:axes[1]}))throw Error('Indica três pontos válidos que formem um triângulo.')
+ undo.push(structuredClone(plan));pin.axes=axes;draw();notice('Calibração aplicada. Guarda a planta.')
+ })
+ }
  const point=e=>{const b=board.getBoundingClientRect();return ['x','y'].map((k,i)=>Math.min(100,Math.max(0,Math.round((e[i?'clientY':'clientX']-b[k])/b[i?'height':'width']*100))))}
  function size(e){let [x,y]=point(e);return {x:Math.min(x,start[0]),y:Math.min(y,start[1]),w:Math.abs(x-start[0]),h:Math.abs(y-start[1])}}
  board.onpointerdown=e=>{if(!mode||!e.isPrimary)return;board.setPointerCapture(e.pointerId);start=point(e);if(mode==='room')ghost=add(board,'div','')}
@@ -477,7 +516,7 @@ function siteTools(box,house,sensors,ctx){
  for(const [a,title] of [['inviteFamily','Convidar por e-mail'],['grant','Dar acesso a conta existente']])action(family,title,async()=>{if(!email.value||!email.checkValidity())throw Error('Verifica o e-mail.');if(confirm(title+' · '+email.value+' · '+house.name+'?')){await request(a,{email:email.value});email.value='';await members()}})
  if(sensors.length)action(panel,'Ver recursos do FP2',async()=>{const {resources}=await request('catalog',{sensor:sensors[0].id});const d=add(panel,'details','');add(d,'summary','Recursos Aqara · '+resources.length);d.open=true;for(const r of resources)add(d,'p',[r.id,r.name,r.description,'Unidade '+r.unit,'Acesso '+r.access].join(' · '))})
  }
- return values=>{states=values;if(!start)draw()}
+ return (values,points={})=>{states=values;positions=points;if(!start)draw()}
 }
 
 function recordSignal(previous,key,row,labels){
@@ -520,6 +559,11 @@ function fpDetails(card,latest,stamp,previous,key,events,room){
  }catch{}
  if(points.length){
   for(const p of points.slice(0,5))add(card,'small','Última posição reportada · X '+p.x+' · Y '+p.y+' · '+when(pos))
+  const time=pos.time<1e12?pos.time*1000:pos.time
+  const age=Date.now()-time
+  if(age>=0&&age<30000&&latest('4.22.85')?.value!=='0'&&latest('3.51.85')?.value!=='0')
+   return points.slice(0,5).map(p=>({...p,until:time+30000}))
+  add(card,'small','Sem posição atual confirmada na planta.')
  }else add(card,'small',latest('4.22.85')?.value==='0'?'Envio de coordenadas desligado':'Sem posição disponível')
 }
 function showPlan(){
@@ -545,6 +589,15 @@ function showPlan(){
  if(!sensors.length){status.textContent='Sem sensores associados.';return}
  const btn=add(actions,'button','Atualizar leituras')
  btn.onclick=()=>poll(true)
+ let trackingUntil=0
+ const follow=add(actions,'button','Acompanhar durante 2 min','alt')
+ follow.disabled=!house.active
+ follow.onclick=()=>{
+ trackingUntil=trackingUntil>Date.now()?0:Date.now()+120000
+ follow.textContent=trackingUntil?'Parar acompanhamento':'Acompanhar durante 2 min'
+ poll(true)
+ }
+ add(box,'small','O acompanhamento consulta a Aqara a cada 5 segundos. A posição depende da calibração e do envio de coordenadas pelo FP2.')
  const history=add(box,'details','');add(history,'summary','Histórico de alterações nesta vista')
  const log=add(history,'div','');log.textContent='Sem alterações desde a abertura.'
  add(history,'small','Alterações observadas enquanto esta vista está aberta. Podem faltar movimentos entre consultas. Não identifica pessoas.')
@@ -554,10 +607,11 @@ function showPlan(){
  clearTimeout(timer)
  if(document.hidden)return
  if(reading||busy){timer=setTimeout(()=>poll(manual),800);return}
+ if(trackingUntil<=Date.now())follow.textContent='Acompanhar durante 2 min'
  if(!house.active&&!manual){status.textContent='Instalação inativa · atualização automática desligada.';return}
  reading=true;btn.disabled=true;status.textContent='A consultar a Aqara…'
  try{
- const states={},next=[],cards=document.createDocumentFragment()
+ const states={},positions={},next=[],cards=document.createDocumentFragment()
  let failed=0
  for(const d of sensors){
  if(ticket!==cycle)return
@@ -577,7 +631,7 @@ function showPlan(){
  if(f&&['1','2'].includes(f.value)){
  v='f';card.className='warn';alert=f.value==='1'?'Queda assinalada':'Suspeita de queda';add(card,'b',alert+' · '+stamp(f))
  }
- fpDetails(card,latest,stamp,previous,d.id,events,d.room)
+ positions[d.id]=fpDetails(card,latest,stamp,previous,d.id,events,d.room)
  for(const event of [
  recordSignal(previous,d.id+':presence',p,{'0':'Ausência indicada','1':'Presença detetada'}),
  recordSignal(previous,d.id+':fall',f,{'0':'Fim do sinal de queda','1':'Queda assinalada','2':'Suspeita de queda'})
@@ -592,9 +646,13 @@ function showPlan(){
  else if(!house.floorplan?.length)add(card,'small','Divisão sem posição na planta.')
  }
  if(ticket!==cycle)return
- paintPlan(states);lights=next;signalMap();list.replaceChildren(cards)
- status.textContent=(failed?'Falha de leitura · ':'Consulta · ')+new Date().toLocaleTimeString('pt-PT')+(house.active?' · Atualização a cada 2 min com a página visível':'')+' · Último sinal comunicado por divisão.'
- }finally{reading=false;btn.disabled=false;if(ticket===cycle&&house.active)timer=setTimeout(()=>poll(),120000)}
+ paintPlan(states,positions);lights=next;signalMap();list.replaceChildren(cards)
+ status.textContent=(failed?'Falha de leitura · ':'Consulta · ')+new Date().toLocaleTimeString('pt-PT')+(trackingUntil>Date.now()?' · Acompanhamento a cada 5 s':house.active?' · Atualização a cada 2 min com a página visível':'')+' · Último sinal comunicado por divisão.'
+ }finally{reading=false;btn.disabled=false;if(ticket===cycle&&house.active){
+ const active=trackingUntil>Date.now()
+ if(!active)follow.textContent='Acompanhar durante 2 min'
+ timer=setTimeout(()=>poll(),active?5000:120000)
+ }}
  }
  resumePlan=()=>poll();poll()
 }
