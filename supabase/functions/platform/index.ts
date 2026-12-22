@@ -174,7 +174,12 @@ Deno.serve(async req=>{
         assertZ(Array.isArray(r.pins)&&r.pins.length<=4);
         return {name:clean(r.name,50),x:r.x,y:r.y,w:r.w,h:r.h,pins:r.pins.map((p:any)=>{
           assertZ(coord(p.x)&&coord(p.y)&&devices.some((d:any)=>d.id===p.id));
-          return {id:p.id,x:p.x,y:p.y};
+          if(p.axes!==undefined){
+            assertZ(Array.isArray(p.axes)&&p.axes.length===6&&p.axes.every((n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=1e7));
+            const [a,b,c,d,e,f]=p.axes;
+            assertZ(Math.abs((c-a)*(f-b)-(d-b)*(e-a))>=1e-8);
+          }
+          return {id:p.id,x:p.x,y:p.y,axes:p.axes};
         })};
       });
       const ids=floorplan.flatMap((r:any)=>r.pins.map((p:any)=>p.id));
