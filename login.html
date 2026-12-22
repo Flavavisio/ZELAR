@@ -286,7 +286,7 @@ async function clientView(site,sensor){
 async function home(pref=context()){
  model=await call('home')
  const root=model.role==='super'
- if(!root&&model.role!=='admin')throw Error('Perfil indisponível.')
+ if(!root&&!['admin','family'].includes(model.role))throw Error('Perfil indisponível.')
  document.body.classList.add('inside')
  $('login').hidden=$('activate').hidden=true
  $('home').hidden=$('leave').hidden=false
@@ -295,6 +295,19 @@ async function home(pref=context()){
  $('who').textContent=root?'Superadministrador':'Administrador da empresa'
  $('intro').textContent=root?'Gestão de acessos e faturação por instalação.':'Clientes, instalações e equipamentos.'
  notice()
+ if(model.role==='family'){
+ view='overview';$('workspace').textContent='FAMILIAR';$('crumb').textContent='Monitorização';$('sidebar').hidden=false;$('admin').hidden=true;$('metrics').hidden=true
+ $('heading').textContent='A minha família';$('intro').textContent='Últimas leituras das instalações partilhadas.';$('who').textContent='Familiar'
+ $('viewContent').replaceChildren()
+ const picker=add($('viewContent'),'select','');$('overviewPlan').before($('viewContent'));picker.setAttribute('aria-label','Instalação')
+ for(const x of model.sites)picker.add(new Option(x.name,x.id))
+ picker.value=model.sites.some(x=>x.id===pref.site)?pref.site:model.sites[0].id
+ picker.onchange=()=>{
+ const x=model.sites.find(x=>x.id===picker.value)
+ model.clients=[{id:x.client_id,name:'Área familiar'}]
+ choose('clients',model.clients,c=>c.name,x.client_id);choose('sites',[x],x=>x.name,x.id);showPlan()
+ };picker.onchange();return
+ }
  if(root){superView();panel(view);return}
  metrics([['Clientes',model.clients.length],['Instalações',model.sites.length],['Sensores',model.devices.length]])
  choose('clients',model.clients,c=>c.name,pref.client)
@@ -400,38 +413,205 @@ let resumePlan,cycle=0,timer,frameEl,lights=[],reading=false
 const roomIndex=name=>({sala:0,'sala de estar':0,cozinha:1,quarto:2,'casa de banho':3,wc:3})[name.trim().toLowerCase()]
 function signalMap(){frameEl?.contentWindow?.postMessage(lights,'*')}
 window.addEventListener('message',e=>{if(e.source===frameEl?.contentWindow&&e.data==='plan-ready')signalMap()})
+function locateFP2([a,b,c,d,e,f],point){
+ const det=(c-a)*(f-b)-(d-b)*(e-a)
+ if(!Number.isFinite(det)||Math.abs(det)<1e-8)return null
+ const u=((point.x-a)*(f-b)-(point.y-b)*(e-a))/det
+ const v=((c-a)*(point.y-b)-(d-b)*(point.x-a))/det
+ return u>=0&&u<=1&&v>=0&&v<=1?[100*u,100*v]:null
+}
+function siteTools(box,house,sensors,ctx){
+ const admin=model.role==='admin',plan=structuredClone(house.floorplan||[])
+ const action=(parent,text,fn)=>{const b=add(parent,'button',text,'alt');b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){notice(e.message,true)}finally{b.disabled=false}};return b}
+ const request=(action,data={})=>call(action,{...ctx,...data})
+ const panel=add(box,'div','')
+ const tools=add(panel,'div','','actions')
+ let mode='',start,ghost,states={},positions={}
+ const board=add(panel,'div','')
+ board.style.cssText='position:relative;aspect-ratio:4/3;background-color:#f6faf8;background-image:linear-gradient(#dceae4 1px,transparent 1px),linear-gradient(90deg,#dceae4 1px,transparent 1px);background-size:5% 5%;border:1px solid #aac9bd;margin:14px 0;overflow:hidden'
+ const label=add(panel,'small','')
+ function rect(node,r){Object.assign(node.style,{position:'absolute',boxSizing:'border-box',left:r.x+'%',top:r.y+'%',width:r.w+'%',height:r.h+'%',border:'2px solid #487569',overflow:'hidden',padding:'4px',fontSize:'12px',background:'#fff'})}
+ function draw(){
+ board.replaceChildren()
+ board.hidden=!plan.length&&!mode
+ for(const r of plan){
+ const tile=add(board,'div',r.name);rect(tile,r)
+ const codes=r.pins.map(p=>states[p.id])
+ tile.style.background=codes.includes('f')?'#ffd4c7':codes.includes('p')?'#a6ebc6':'#fff'
+ for(const p of r.pins){
+ const d=sensors.find(d=>d.id===p.id);if(!d)continue
+ const dot=add(tile,'span','◉ '+d.slot)
+ dot.style.cssText='position:absolute;transform:translate(-50%,-50%);color:#063e35;left:'+p.x+'%;top:'+p.y+'%;font-weight:bold'
+ if(p.axes)for(const point of positions[p.id]||[]){
+ const xy=locateFP2(p.axes,point),left=point.until-Date.now()
+ if(!xy||left<=0)continue
+ const marker=add(tile,'span','')
+ marker.title='Posição estimada · FP2 '+d.slot+' · '+new Date(point.until-30000).toLocaleTimeString('pt-PT')
+ marker.style.cssText='position:absolute;width:14px;height:14px;border:2px solid white;background:#1455cf;border-radius:50%;box-shadow:0 0 0 4px #1455cf30;transform:translate(-50%,-50%);left:'+xy[0]+'%;top:'+xy[1]+'%'
+ setTimeout(()=>marker.remove(),left)
+ }
+ }
+ }
+ board.style.touchAction=mode?'none':'auto'
+ label.textContent=mode==='room'?'Arrasta na grelha para desenhar uma divisão.':mode?'Toca na planta para colocar o FP2.':plan.length?'◉ Sensor · Azul: posição estimada nos últimos 30 s · Verde: presença · Coral: sinal de queda · Branco: consultar leitura':''
+ }
+ draw()
+ if(admin&&view==='sites'){
+ const name=add(tools,'input','');name.placeholder='Nome da divisão';name.maxLength=50
+ action(tools,'Desenhar divisão',()=>{if(!name.value.trim())throw Error('Indica o nome da divisão.');mode='room';draw()})
+ for(const d of sensors)action(tools,'Posicionar FP2 '+d.slot+' · '+d.room,()=>{mode=d.id;draw()})
+ const undo=[]
+ for(const d of sensors){
+ const findPin=()=>plan.flatMap(r=>r.pins).find(p=>p.id===d.id)
+ const config=add(panel,'details','')
+ add(config,'summary','Calibrar posição · FP2 '+d.slot+' · '+d.room)
+ add(config,'p','Posiciona o sensor na planta. Com uma pessoa de cada vez, regista X e Y nos três cantos indicados da divisão. Usa Atualizar leituras em cada canto. Aplica e guarda a planta.')
+ const fields=[]
+ for(const corner of ['Superior esquerdo','Superior direito','Inferior esquerdo']){
+ const row=add(config,'div','','actions')
+ add(row,'b',corner)
+ for(const axis of ['X','Y']){
+ const field=add(row,'input','')
+ field.type='number';field.step='any';field.placeholder=axis
+ field.setAttribute('aria-label',corner+' '+axis)
+ fields.push(field)
+ }
+ }
+ config.ontoggle=()=>{if(config.open)fields.forEach((field,i)=>field.value=findPin()?.axes?.[i]??'')}
+ action(config,'Aplicar calibração',()=>{
+ const pin=findPin(),axes=fields.map(field=>field.valueAsNumber)
+ if(!pin)throw Error('Posiciona primeiro o FP2.')
+ if(!axes.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e7)||!locateFP2(axes,{x:axes[0],y:axes[1]}))throw Error('Indica três pontos válidos que formem um triângulo.')
+ undo.push(structuredClone(plan));pin.axes=axes;draw();notice('Calibração aplicada. Guarda a planta.')
+ })
+ }
+ const point=e=>{const b=board.getBoundingClientRect();return ['x','y'].map((k,i)=>Math.min(100,Math.max(0,Math.round((e[i?'clientY':'clientX']-b[k])/b[i?'height':'width']*100))))}
+ function size(e){let [x,y]=point(e);return {x:Math.min(x,start[0]),y:Math.min(y,start[1]),w:Math.abs(x-start[0]),h:Math.abs(y-start[1])}}
+ board.onpointerdown=e=>{if(!mode||!e.isPrimary)return;board.setPointerCapture(e.pointerId);start=point(e);if(mode==='room')ghost=add(board,'div','')}
+ board.onpointermove=e=>{if(start&&ghost&&e.isPrimary)rect(ghost,size(e))}
+ board.onpointercancel=()=>{start=ghost=null;draw()}
+ board.onpointerup=e=>{
+ if(!start||!e.isPrimary)return
+ const r=size(e),[x,y]=point(e),before=structuredClone(plan)
+ start=ghost=null
+ if(mode==='room'){
+ if(!name.value.trim()||r.w<5||r.h<5||plan.some(a=>a.x<r.x+r.w&&r.x<a.x+a.w&&a.y<r.y+r.h&&r.y<a.y+a.h)){draw();return notice('Desenha uma divisão maior, sem sobrepor as anteriores.',true)}
+ plan.push({...r,name:name.value.trim(),pins:[]});name.value=''
+ }else{
+ const a=plan.find(a=>x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h)
+ if(!a)return notice('Seleciona o interior da divisão.',true)
+ plan.forEach(r=>r.pins=r.pins.filter(p=>p.id!==mode))
+ a.pins.push({id:mode,x:Math.round((x-a.x)*100/a.w),y:Math.round((y-a.y)*100/a.h)})
+ }
+ undo.push(before);mode='';notice('Planta alterada. Guarda antes de sair.');draw()
+ }
+ action(tools,'Desfazer',()=>{mode='';if(undo.length)plan.splice(0,plan.length,...undo.pop());draw()})
+ action(tools,'Redesenhar',()=>{undo.push(structuredClone(plan));plan.length=0;mode='';draw()})
+ action(tools,'Guardar planta',async()=>{const saved=structuredClone(plan);await request('layout',{plan:saved});house.floorplan=saved;if(panel.isConnected){showPlan();notice('Planta guardada.')}})
+ const family=add(panel,'details','');add(family,'summary','Familiares com acesso')
+ const email=add(family,'input','');email.type='email';email.placeholder='E-mail do familiar'
+ const list=add(family,'div','')
+ async function members(){const data=await request('members');list.replaceChildren();for(const m of data.members)action(list,'Retirar acesso · '+m.email,async()=>{if(confirm('Retirar acesso a '+m.email+'?')){await request('revoke',{email:m.email});await members()}})}
+ family.ontoggle=()=>{if(family.open)members().catch(e=>notice(e.message,true))}
+ for(const [a,title] of [['inviteFamily','Convidar por e-mail'],['grant','Dar acesso a conta existente']])action(family,title,async()=>{if(!email.value||!email.checkValidity())throw Error('Verifica o e-mail.');if(confirm(title+' · '+email.value+' · '+house.name+'?')){await request(a,{email:email.value});email.value='';await members()}})
+ if(sensors.length)action(panel,'Ver recursos do FP2',async()=>{const {resources}=await request('catalog',{sensor:sensors[0].id});const d=add(panel,'details','');add(d,'summary','Recursos Aqara · '+resources.length);d.open=true;for(const r of resources)add(d,'p',[r.id,r.name,r.description,'Unidade '+r.unit,'Acesso '+r.access].join(' · '))})
+ }
+ return (values,points={})=>{states=values;positions=points;if(!start)draw()}
+}
+
+function recordSignal(previous,key,row,labels){
+ if(!row||!Object.hasOwn(labels,row.value)||!Number.isFinite(row.time)||row.time<=0)return null
+ const time=row.time<1e12?row.time*1000:row.time
+ const old=previous.get(key)
+ if(old&&time<=old.time)return null
+ previous.set(key,{time,value:row.value})
+ return old&&old.value!==row.value?{time,label:labels[row.value]}:null
+}
+function fpDetails(card,latest,stamp,previous,key,events,room){
+ const lux=latest('0.4.85')
+ const when=r=>{
+  const age=Date.now()-(r.time<1e12?r.time*1000:r.time)
+  return stamp(r)+(age>180000||age< -5000?' · fora do intervalo atual':'')
+ }
+ add(card,'small',lux&&lux.value.trim()&&Number.isFinite(+lux.value)&&+lux.value>=0?
+  'Luz ambiente · '+Number(lux.value).toLocaleString('pt-PT')+' lx · '+when(lux):'Luz ambiente sem leitura')
+ if(latest('14.49.85')?.value!=='3')return
+ const zones=[]
+ for(let i=1;i<=30;i++){
+  const r=latest('3.'+i+'.85')
+  if(!r||!['0','1'].includes(r.value))continue
+  const name='Zona '+i
+  const ev=recordSignal(previous,key+':zone'+i,r,{'0':name+' · ausência','1':name+' · presença'})
+  if(ev)events.push({...ev,room})
+  zones.push(name+' · '+(r.value==='1'?'presença':'ausência')+' · '+when(r))
+ }
+ if(zones.length){
+  const panel=add(card,'details','')
+  add(panel,'summary','Últimas leituras por zona ('+zones.length+')')
+  for(const z of zones)add(panel,'p',z)
+ }else add(card,'small','Sem leituras por zona')
+ const pos=latest('4.22.700')
+ let points=[]
+ try{
+  const data=JSON.parse(pos.value)
+  points=(Array.isArray(data)?data:[data]).filter(p=>p&&[1,'1'].includes(p.state)&&
+   ![1,'1'].includes(p.targetType)&&Number.isFinite(p.x)&&Number.isFinite(p.y))
+ }catch{}
+ if(points.length){
+  for(const p of points.slice(0,5))add(card,'small','Última posição reportada · X '+p.x+' · Y '+p.y+' · '+when(pos))
+  const time=pos.time<1e12?pos.time*1000:pos.time
+  const age=Date.now()-time
+  if(age>=0&&age<30000&&latest('4.22.85')?.value!=='0'&&latest('3.51.85')?.value!=='0')
+   return points.slice(0,5).map(p=>({...p,until:time+30000}))
+  add(card,'small','Sem posição atual confirmada na planta.')
+ }else add(card,'small',latest('4.22.85')?.value==='0'?'Envio de coordenadas desligado':'Sem posição disponível')
+}
 function showPlan(){
  const ticket=++cycle
  resumePlan=null;clearTimeout(timer);$('realPlan')?.remove();frameEl=null;lights=[]
- if(model.role!=='admin'||!['overview','sites'].includes(view))return
+ if(!['family','admin'].includes(model.role)||!['overview','sites'].includes(view))return
  const {client,site}=context(),house=model.sites.find(x=>x.id===site&&x.client_id===client)
  if(!house)return
  const sensors=model.devices.filter(d=>d.site_id===site)
  const box=add($(view==='overview'?'overviewPlan':'sitePlan'),'div','');box.id='realPlan'
  add(box,'small',model.clients.find(c=>c.id===client)?.name+' · '+(house.active?'Ativa':'Inativa'))
- add(box,'h2',house.name+' · Planta 3D')
+ add(box,'h2',house.name+' · Monitorização')
+ const paintPlan=siteTools(box,house,sensors,{client,site})
+ if(!house.floorplan?.length){
  const frame=frameEl=document.createElement('iframe')
  frame.title='Planta ilustrativa da instalação';frame.setAttribute('sandbox','allow-scripts');frame.src='casa-fp2.html';box.append(frame)
  add(box,'small','Planta ilustrativa · ● Presença   ○ Ausência   ⚠ Queda ou suspeita   ? Sem leitura')
+ }
  const status=add(box,'small',''),list=add(box,'div','');list.id='signals';list.setAttribute('aria-live','polite')
  const actions=add(box,'div','','actions')
- if(view==='overview')add(actions,'button','Abrir instalação','alt').onclick=()=>panel('sites')
- add(actions,'button','Equipamentos','alt').onclick=()=>panel('devices')
+ if(model.role==='admin'&&view==='overview')add(actions,'button','Abrir instalação','alt').onclick=()=>panel('sites')
+ if(model.role==='admin')add(actions,'button','Equipamentos','alt').onclick=()=>panel('devices')
  if(!sensors.length){status.textContent='Sem sensores associados.';return}
  const btn=add(actions,'button','Atualizar leituras')
  btn.onclick=()=>poll(true)
+ let trackingUntil=0
+ const follow=add(actions,'button','Acompanhar durante 2 min','alt')
+ follow.disabled=!house.active
+ follow.onclick=()=>{
+ trackingUntil=trackingUntil>Date.now()?0:Date.now()+120000
+ follow.textContent=trackingUntil?'Parar acompanhamento':'Acompanhar durante 2 min'
+ poll(true)
+ }
+ add(box,'small','O acompanhamento consulta a Aqara a cada 5 segundos. A posição depende da calibração e do envio de coordenadas pelo FP2.')
  const history=add(box,'details','');add(history,'summary','Histórico de alterações nesta vista')
  const log=add(history,'div','');log.textContent='Sem alterações desde a abertura.'
- const previous=new Map()
+ add(history,'small','Alterações observadas enquanto esta vista está aberta. Podem faltar movimentos entre consultas. Não identifica pessoas.')
+ const previous=new Map(),events=[]
  async function poll(manual=false){
  if(ticket!==cycle)return
  clearTimeout(timer)
  if(document.hidden)return
  if(reading||busy){timer=setTimeout(()=>poll(manual),800);return}
+ if(trackingUntil<=Date.now())follow.textContent='Acompanhar durante 2 min'
  if(!house.active&&!manual){status.textContent='Instalação inativa · atualização automática desligada.';return}
  reading=true;btn.disabled=true;status.textContent='A consultar a Aqara…'
  try{
- const next=[],cards=document.createDocumentFragment()
+ const states={},positions={},next=[],cards=document.createDocumentFragment()
  let failed=0
  for(const d of sensors){
  if(ticket!==cycle)return
@@ -439,7 +619,7 @@ function showPlan(){
  add(card,'b',d.room+' · '+d.name)
  let v='u'
  try{
- const {readings}=await call('read',{client,site,sensor:d.id})
+ const {readings}=await call('read',{client,site,sensor:d.id,detail:true})
  if(ticket!==cycle)return
  const latest=id=>readings.filter(x=>x.id===id).sort((a,b)=>b.time-a.time)[0]
  const p=latest('3.51.85'),f=latest('4.31.85')
@@ -451,21 +631,28 @@ function showPlan(){
  if(f&&['1','2'].includes(f.value)){
  v='f';card.className='warn';alert=f.value==='1'?'Queda assinalada':'Suspeita de queda';add(card,'b',alert+' · '+stamp(f))
  }
- const state=label+' '+alert
- if(previous.has(d.id)&&previous.get(d.id)!==state){
- if(!log.childElementCount)log.textContent=''
- log.prepend(add(log,'p',new Date().toLocaleTimeString('pt-PT')+' · '+d.room+' · '+state))
- if(log.childElementCount>50)log.lastChild.remove()
+ positions[d.id]=fpDetails(card,latest,stamp,previous,d.id,events,d.room)
+ for(const event of [
+ recordSignal(previous,d.id+':presence',p,{'0':'Ausência indicada','1':'Presença detetada'}),
+ recordSignal(previous,d.id+':fall',f,{'0':'Fim do sinal de queda','1':'Queda assinalada','2':'Suspeita de queda'})
+ ])if(event)events.push({...event,room:d.room})
+ if(events.length){
+ events.sort((a,b)=>b.time-a.time);events.splice(50);log.replaceChildren()
+ for(const e of events)add(log,'p',new Date(e.time).toLocaleString('pt-PT')+' · '+e.room+' · '+e.label)
  }
- previous.set(d.id,state)
  }catch(e){failed++;add(card,'span','Leitura indisponível. Consulta o sensor em Equipamentos.')}
+ states[d.id]=v
  if(Number.isInteger(idx)){if('aupf'.indexOf(v)>'aupf'.indexOf(next[idx]||'-'))next[idx]=v}
- else add(card,'small','Divisão sem posição na planta.')
+ else if(!house.floorplan?.length)add(card,'small','Divisão sem posição na planta.')
  }
  if(ticket!==cycle)return
- lights=next;signalMap();list.replaceChildren(cards)
- status.textContent=(failed?'Falha de leitura · ':'Consulta · ')+new Date().toLocaleTimeString('pt-PT')+(house.active?' · Atualização a cada 2 min com a página visível':'')+' · Último sinal comunicado por divisão.'
- }finally{reading=false;btn.disabled=false;if(ticket===cycle&&house.active)timer=setTimeout(()=>poll(),120000)}
+ paintPlan(states,positions);lights=next;signalMap();list.replaceChildren(cards)
+ status.textContent=(failed?'Falha de leitura · ':'Consulta · ')+new Date().toLocaleTimeString('pt-PT')+(trackingUntil>Date.now()?' · Acompanhamento a cada 5 s':house.active?' · Atualização a cada 2 min com a página visível':'')+' · Último sinal comunicado por divisão.'
+ }finally{reading=false;btn.disabled=false;if(ticket===cycle&&house.active){
+ const active=trackingUntil>Date.now()
+ if(!active)follow.textContent='Acompanhar durante 2 min'
+ timer=setTimeout(()=>poll(),active?5000:120000)
+ }}
  }
  resumePlan=()=>poll();poll()
 }

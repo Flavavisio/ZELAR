@@ -85,10 +85,26 @@ Deno.serve(async req=>{
       return reply(403,{});
     }
     const company=await data(table('companies').select('id,name').eq('admin_id',user.id).eq('enabled',true).maybeSingle());
-    if(!company)return reply(403,{});
-    const cid=company.id;
+    const family=!company;
+    let cid=company?.id;
+    if(family){
+      if(!['home','read'].includes(a)||!user.email)return reply(403,{});
+      const links=await data(table('family').select('site_id').eq('email',normalizeEmail(user.email)));
+      if(!links.length)return reply(403,{});
+      const sites=await data(table('sites').select('id,client_id,company_id,name,active,floorplan').in('id',links.map((x:any)=>x.site_id)).eq('active',true));
+      const enabled=await data(table('companies').select('id').eq('enabled',true));
+      const allowed=sites.filter((x:any)=>enabled.some((y:any)=>y.id===x.company_id));
+      if(!allowed.length)return reply(403,{});
+      if(a==='home'){
+        const devices=await data(table('devices').select('id,site_id,room,name,slot').in('site_id',allowed.map((x:any)=>x.id)));
+        return ok({role:'family',sites:allowed.map(({company_id,...s}:any)=>s),devices});
+      }
+      const target=allowed.find((x:any)=>x.id===input.site&&x.client_id===input.client);
+      if(!target)return reply(403,{});
+      cid=target.company_id;
+    }
     const scoped=(n:string,cols='*')=>table(n).select(cols).eq('company_id',cid);
-    if(a==='home'){
+    if(a==='home'&&!family){
       const clients=await data(scoped('clients','id,name,account').order('name'));
       const sites=await data(scoped('sites').order('name'));
       const devices=await data(scoped('devices','id,site_id,room,name,slot').order('slot'));
@@ -129,6 +145,19 @@ Deno.serve(async req=>{
     }
     const site=await data(scoped('sites').eq('client_id',c.id).eq('id',input.site).maybeSingle());
     if(!site)return reply(403,{});
+    if(a==='members')return ok({members:await data(table('family').select('email').eq('site_id',site.id))});
+    if(['grant','inviteFamily','revoke'].includes(a)){
+      const email=normalizeEmail(input.email);
+      if(a!=='revoke'){
+        assertZ(email!==user.email?.toLowerCase(),'Utiliza o e-mail do familiar.');
+        if(a==='inviteFamily'){
+          const inv=await client.auth.admin.inviteUserByEmail(email);
+          assertZ(!inv.error&&inv.data?.user?.id,'Convite não enviado. Se já tem conta, usa o acesso existente.');
+        }
+        await data(table('family').insert({site_id:site.id,email}));
+      }else await data(table('family').delete().eq('site_id',site.id).eq('email',email));
+      return ok();
+    }
     if(a==='activate'){
       assertZ(typeof input.active==='boolean');
       await data(table('sites').update({active:input.active}).eq('company_id',cid).eq('id',site.id).select('id').single());
@@ -136,6 +165,28 @@ Deno.serve(async req=>{
     }
     const devices=await data(scoped('devices').eq('client_id',c.id).eq('site_id',site.id));
     const sensor=devices.find((d:any)=>d.id===input.sensor);
+    if(a==='layout'){
+      const plan=input.plan;
+      assertZ(Array.isArray(plan)&&plan.length<=24);
+      const coord=(n:any)=>Number.isInteger(n)&&n>=0&&n<=100;
+      const floorplan=plan.map((r:any)=>{
+        assertZ([r.x,r.y,r.w,r.h].every(coord)&&r.w>=5&&r.h>=5&&r.x+r.w<=100&&r.y+r.h<=100);
+        assertZ(Array.isArray(r.pins)&&r.pins.length<=4);
+        return {name:clean(r.name,50),x:r.x,y:r.y,w:r.w,h:r.h,pins:r.pins.map((p:any)=>{
+          assertZ(coord(p.x)&&coord(p.y)&&devices.some((d:any)=>d.id===p.id));
+          if(p.axes!==undefined){
+            assertZ(Array.isArray(p.axes)&&p.axes.length===6&&p.axes.every((n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=1e7));
+            const [a,b,c,d,e,f]=p.axes;
+            assertZ(Math.abs((c-a)*(f-b)-(d-b)*(e-a))>=1e-8);
+          }
+          return {id:p.id,x:p.x,y:p.y,axes:p.axes};
+        })};
+      });
+      const ids=floorplan.flatMap((r:any)=>r.pins.map((p:any)=>p.id));
+      assertZ(new Set(ids).size===ids.length);
+      await data(table('sites').update({floorplan}).eq('id',site.id).eq('company_id',cid));
+      return ok();
+    }
     if(a==='remove'&&sensor){
       await data(table('devices').delete().eq('company_id',cid).eq('id',sensor.id));
       return ok();
@@ -172,6 +223,11 @@ Deno.serve(async req=>{
       return ok();
     }
     if(!sensor)return reply(403,{});
+    if(a==='catalog'){
+      const rows=await aqara('query.resource.info',{model:'lumi.motion.agl001'},s.token);
+      assertZ(Array.isArray(rows));
+      return ok({resources:rows.map((r:any)=>({id:r.resourceId,name:r.name,unit:r.unit,access:r.access,description:r.description}))});
+    }
     if(a==='program'){
       const resources=settingsZ(input.mode,input.mount);
       await aqara('write.resource.device',[{subjectId:sensor.did,resources}],s.token);
@@ -179,7 +235,18 @@ Deno.serve(async req=>{
     }
     assertZ(a==='read');
     const ids=['3.51.85','4.31.85','14.49.85','14.57.85'];
-    const rows=await aqara('query.resource.value',{resources:[{subjectId:sensor.did,resourceIds:ids}]},s.token);
+    const readIds=(resourceIds:string[])=>aqara('query.resource.value',{resources:[{subjectId:sensor.did,resourceIds}]},s.token);
+    const rows=await readIds(ids);
+    if(input.detail===true){
+      const extra=['0.4.85','4.22.85','4.22.700'];
+      if(rows.some((r:any)=>r.subjectId===sensor.did&&r.resourceId==='14.49.85'&&String(r.value)==='3'))
+        extra.push(...Array.from({length:30},(_,i)=>'3.'+(i+1)+'.85'));
+      try{
+        const more=await readIds(extra);
+        rows.push(...more.filter((r:any)=>extra.includes(r.resourceId)));
+        ids.push(...extra);
+      }catch{ /* Keep the basic presence and fall readings available. */ }
+    }
     return ok({room:sensor.room,readings:rows.filter((r:any)=>r.subjectId===sensor.did&&ids.includes(r.resourceId)&&r.value!=null&&Number(r.timeStamp)>0).map((r:any)=>({id:r.resourceId,time:Number(r.timeStamp),value:String(r.value)}))});
   }catch(e){
     const reason=e instanceof Error?e.message:'';
