@@ -29,7 +29,42 @@
 .sidebar-bottom{margin-top:auto;border-top:1px solid #ffffff22;padding:20px 0}
 #shade{position:fixed;inset:0;background:#102e2977;z-index:10;margin:0;border-radius:0}
 @media(max-width:850px){.inside main{margin:0 16px}.inside footer,.inside header{margin-left:0}.inside header{padding:0 14px;height:64px}.inside #drawerBtn{display:block;width:auto;margin:0}.sidebar{transform:translateX(-100%);transition:transform .2s}.sidebar.open{transform:none}.inside #crumb{font-size:12px}.workspace-label{margin-top:30px}}
-#realPlan{margin:16px 0;background:white;border-radius:20px;border:1px solid #dce8df;padding:14px;overflow:hidden}#realPlan iframe{border:0;width:100%;height:clamp(310px,46vw,500px);border-radius:16px}#realPlan h2{margin:0 0 10px}#realPlan small{display:block;color:#47675e;margin:6px 0}#signals>div{background:#edf6f1;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}#signals .warn{background:#fff0e7;color:#91361c}#realPlan button{margin-top:6px;padding:9px}#realPlan .actions{display:flex;gap:8px;flex-wrap:wrap}#realPlan button{width:auto}</style></head>
+#realPlan{margin:16px 0;background:white;border-radius:20px;border:1px solid #dce8df;padding:14px;overflow:hidden}#realPlan iframe{border:0;width:100%;height:clamp(310px,46vw,500px);border-radius:16px}#realPlan h2{margin:0 0 10px}#realPlan small{display:block;color:#47675e;margin:6px 0}#signals>div{background:#edf6f1;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}#signals .warn{background:#fff0e7;color:#91361c}#realPlan button{margin-top:6px;padding:9px}#realPlan .actions{display:flex;gap:8px;flex-wrap:wrap}#realPlan button{width:auto}</style><style>
+.inside .side-nav .nav-item span{color:inherit;opacity:1}.inside .side-nav .nav-item{color:#eefaf5}
+.inside .side-nav .nav-item.active{background:#246052;box-shadow:inset 3px 0 #83e6ba}
+#directory{margin:18px 0;background:white;border:1px solid #dfe9e6;border-radius:14px;overflow:hidden}
+#directory .tools,#directory .ops,#newClient form,#connect .ops{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#directory .tools{padding:18px}
+#directory input{flex:1;max-width:380px;min-width:160px;margin:0}
+#directory button,#newClient button,#connect button,.inside .sheet button{width:auto;margin:0;padding:10px 15px;font-size:14px}
+#directory .tools button{margin-left:auto}
+#directory table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
+#directory :is(td,th){text-align:left;padding:15px 18px;border-top:1px solid #e6eeeb;overflow-wrap:anywhere}
+#directory th{background:#f4f8f7;font-size:12px;color:#49655e}
+#directory tbody tr:hover{background:#f8fcfb}
+#directory .ops button{padding:7px 10px;font-size:13px}
+#directory .ops{justify-content:flex-end}
+#directory th:last-child{text-align:right;width:30%}#directory th:nth-child(2){width:25%}#directory th:nth-child(4){width:11%}
+#directory .tag{display:inline-block;padding:4px 10px;border-radius:20px;background:#def6eb;color:#126346;font-weight:650;font-size:13px}
+#directory .tag.empty{background:#edf1f3;color:#546267}
+.inside .sheet{background:white;border:1px solid #dce8df;padding:20px;border-radius:14px;margin:15px 0}
+.sheet h3{margin:0 0 12px;font-size:16px}
+#newClient label{flex:1 1 270px;margin:0}
+#newClient .hint{flex-basis:100%}
+#connect .hint{margin:16px 0}
+#connect{max-width:820px}
+#connect input{margin-bottom:12px}
+#directory #emptyList{padding:22px;text-align:center}
+@media(max-width:850px){
+#directory :is(table,tbody,tr,td){display:block}
+#directory thead{display:none}
+#directory tr{border-top:1px solid #dce8df;padding:12px 16px}
+#directory td{padding:4px 0;border:none}
+#directory .ops{justify-content:flex-start}
+#directory .tools input{flex-basis:100%;max-width:none}
+#directory .tools{padding:14px}
+}
+</style></head>
 <body>
 <button id="shade" hidden aria-label="Fechar menu"></button>
 <aside id="sidebar" class="sidebar" hidden><a class="brand" href="index.html"><span class="brand-icon">✦</span> Zelar.</a><div class="workspace-label" id="workspace"></div><nav class="side-nav" id="roleNav" aria-label="Menu do perfil"></nav><div class="sidebar-bottom"><button id="exitSide">↩ Terminar sessão</button></div></aside>
@@ -48,40 +83,44 @@
 <nav><button class="alt" id="reload">↻ Atualizar</button><span id="who"></span></nav>
 <div id="metrics"></div><div id="overviewPlan"></div><div id="viewContent"></div>
 <div id="super" hidden>
-<details id="invitePanel"><summary>＋ Nova empresa gestora</summary>
-<form id="invite"><label>Empresa<input id="companyName" maxlength="90" required></label><label>E-mail do administrador<input type="email" id="companyMail" required></label><label>Preço por instalação (€)<input id="rate" type="number" step=".01" min="0" max="1000000" placeholder="Definir mais tarde"></label><button>Criar empresa e enviar convite</button></form></details>
+<section class="sheet" id="invitePanel"><h3>＋ Nova empresa gestora</h3>
+<form id="invite"><label>Empresa<input id="companyName" maxlength="90" required></label><label>E-mail do administrador<input type="email" id="companyMail" required></label><label>Preço por instalação (€)<input id="rate" type="number" step=".01" min="0" max="1000000" placeholder="Definir mais tarde"></label><button>Criar empresa e enviar convite</button></form></section>
 <h2>Empresas gestoras</h2><p class="hint">Cada instalação ativa conta uma vez, com até quatro sensores. Valores de referência à tarifa atual, sem cobrança automática.</p>
 <div id="companies"></div>
 </div>
 <div id="admin" hidden>
-<details id="newClient"><summary>＋ Novo cliente</summary>
+<div id="directory" hidden>
+<div class="tools"><input type="search" id="lookup" aria-label="Pesquisar clientes" placeholder="Pesquisar por nome ou e-mail"><strong id="clientCount" aria-live="polite"></strong><button id="createClientBtn" type="button">＋ Novo cliente</button></div>
+<table><thead><tr><th>Cliente</th><th>Conta Aqara Home</th><th>Instalações</th><th>Sensores</th><th>Ações</th></tr></thead><tbody id="clientRows"></tbody></table>
+<div id="emptyList" hidden></div></div>
+<section class="sheet" id="newClient" hidden><h3>Novo cliente</h3>
 <form id="client"><label>Nome do cliente<input id="clientName" required maxlength="90"></label>
 <label>E-mail da conta Aqara Home do cliente<input id="clientEmail" type="email" required></label>
 <p class="hint">Cria uma conta europeia no Aqara Home para cada cliente e adiciona aí os sensores antes de os procurar.</p>
-<button>Criar ficha</button></form></details>
-<label>Clientes<select id="clients"></select></label>
+<button>Criar ficha</button><button type="button" class="alt" id="cancelClient">Cancelar</button></form></section>
+<label id="clientPicker">Clientes<select id="clients"></select></label>
 <div id="profile" hidden>
-<details id="connect"><summary>Ligação Aqara Home</summary>
+<section class="sheet" id="connect"><h3>Ligação Aqara Home</h3>
 <p id="account"></p><p id="connection"></p>
 <button id="send">Receber código por e-mail</button>
-<details><summary>O e-mail não chegou?</summary><p>Verifica o correio indesejado e confirma a conta Aqara Home na região Europa. Após um minuto podes experimentar uma autorização de uma hora. Usa apenas o código mais recente.</p><button class="alt" id="shortSend">Pedir novo código com autorização de 1 hora</button></details><button class="alt" id="manualCode">Já tenho um código da Aqara</button><form id="verify" hidden><label>Código enviado pela Aqara<input required autocomplete="one-time-code" inputmode="numeric" id="code" type="password"></label><button>Autorizar esta conta</button></form>
-</details>
-<details id="newSite"><summary>＋ Nova instalação</summary><form id="site"><label>Nome ou local da instalação<input id="siteName" required maxlength="90"></label><p class="hint">A instalação começa inativa. Podes preparar os sensores antes de iniciar a cobrança.</p><button>Guardar instalação</button></form></details>
+<div class="hint"><h3>O e-mail não chegou?</h3><p>Verifica o correio indesejado e confirma a conta Aqara Home na região Europa. Após um minuto podes experimentar uma autorização de uma hora. Usa apenas o código mais recente.</p><button class="alt" id="shortSend">Pedir novo código com autorização de 1 hora</button></div><button class="alt" id="manualCode">Já tenho um código da Aqara</button><form id="verify" hidden><label>Código enviado pela Aqara<input required autocomplete="one-time-code" inputmode="numeric" id="code" type="password"></label><button>Autorizar esta conta</button></form>
+</section>
+<section class="sheet" id="newSite"><h3>＋ Nova instalação</h3><form id="site"><label>Nome ou local da instalação<input id="siteName" required maxlength="90"></label><p class="hint">A instalação começa inativa. Podes preparar os sensores antes de iniciar a cobrança.</p><button>Guardar instalação</button></form></section>
 <label id="siteLabel">Instalações<select id="sites"></select></label>
 <div id="siteBody"><div id="installation" hidden>
 <div class="line"><b id="capacity"></b><button id="activateSite" class="alt"></button></div>
-<div id="sitePlan"></div><div id="deviceBody"><details id="addDevice"><summary>＋ Associar equipamento</summary>
+<div id="sitePlan"></div><div id="deviceBody"><section class="sheet" id="addDevice"><h3>＋ Associar equipamento</h3>
 <button id="find">Procurar FP2 na conta do cliente</button>
 <p id="scanResult" role="status"></p><form id="bind" hidden><label>Equipamento<select id="found" required></select></label>
-<label>Divisão<input required id="room" maxlength="90" placeholder="Ex. Sala"></label><button>Associar sensor</button></form></details>
+<label>Divisão<input required id="room" maxlength="90" placeholder="Ex. Sala"></label><button>Associar sensor</button></form></section>
 <div id="equipment" hidden>
 <label>Equipamentos instalados<select id="devices"></select></label>
 <button id="read">Consultar sensor</button>
 <h2 id="roomTitle"></h2><div id="rows"></div>
-<details id="config"><summary>Programar este FP2</summary>
+<section class="sheet" id="config"><h3>Programar este FP2</h3>
 <form id="program"><label>Montagem física<select id="mount" required><option value="">Escolher…</option><option value="wall">Parede</option><option value="left">Canto esquerdo</option><option value="right">Canto direito</option><option value="ceiling">Teto</option></select></label>
 <label>Modo de funcionamento<select id="mode" required></select></label>
-<p class="hint">O modo de quedas requer montagem no teto e desativa a deteção normal de presença e zonas. Confirma a montagem no local. O comando de teto altera apenas o modo.</p><button>Aplicar ao equipamento</button></form></details>
+<p class="hint">O modo de quedas requer montagem no teto e desativa a deteção normal de presença e zonas. Confirma a montagem no local. O comando de teto altera apenas o modo.</p><button>Aplicar ao equipamento</button></form></section>
 <button id="remove" class="alt">Desassociar deste local</button>
 </div></div></div></div>
 </div></div></section></main>
@@ -128,6 +167,38 @@ $('drawerBtn').onclick=()=>drawer(!$('sidebar').classList.contains('open'))
 $('shade').onclick=()=>drawer(false)
 $('exitSide').onclick=()=>$('leave').click()
 document.addEventListener('keydown',e=>{if(e.key==='Escape')drawer(false)})
+function renderDirectory(){
+ const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+ const q=norm($('lookup').value.trim())
+ const rows=model.clients.filter(c=>norm(c.name+' '+c.account).includes(q))
+ $('clientCount').textContent=rows.length+(rows.length===1?' cliente':' clientes')
+ $('emptyList').hidden=!!rows.length
+ $('emptyList').textContent=q?'Nenhum cliente encontrado.':'Ainda não há clientes.'
+ const body=$('clientRows');body.replaceChildren()
+ for(const c of rows){
+ const sites=model.sites.filter(x=>x.client_id===c.id)
+ const ids=new Set(sites.map(x=>x.id))
+ const count=model.devices.filter(d=>ids.has(d.site_id)).length
+ const tr=add(body,'tr','')
+ add(add(tr,'td',''),'b',c.name)
+ add(tr,'td',c.account)
+ add(add(tr,'td',''),'span',sites.filter(x=>x.active).length+' de '+sites.length+' ativas','tag'+(sites.some(x=>x.active)?'':' empty'))
+ add(tr,'td',count+(count===1?' sensor':' sensores'))
+ const ops=add(add(tr,'td',''),'div','','ops')
+ for(const [key,title] of [['sites','Instalações'],['devices','Equipamentos'],['connect','Aqara Home']]){
+ const b=add(ops,'button',title,key==='sites'?'':'alt');b.type='button'
+ b.onclick=async()=>{
+ if(busy)return
+ $('clients').value=c.id
+ await $('clients').onchange(new Event('change'))
+ if(!busy&&model.role==='admin'&&$('clients').value===c.id){panel(key);window.scrollTo(0,0)}
+ }
+ }
+ }
+}
+$('lookup').oninput=renderDirectory
+$('createClientBtn').onclick=()=>{$('newClient').open=true;$('newClient').hidden=false;$('clientName').focus()}
+$('cancelClient').onclick=()=>{$('newClient').open=false;$('newClient').hidden=true;$('client').reset();$('createClientBtn').focus()}
 function panel(key){
  if(busy&&key!==view)return
  drawer(false)
@@ -148,9 +219,12 @@ function panel(key){
  $('super').hidden=!root||key!=='companies'
  $('admin').hidden=root||!['clients','sites','connect','devices'].includes(key)
  $('metrics').hidden=key!=='overview'
- $('newClient').hidden=key!=='clients'
- $('connect').hidden=!['clients','connect'].includes(key)
- $('connect').open=key==='connect'||(key==='clients'&&!$('verify').hidden)
+ $('directory').hidden=key!=='clients'
+ $('clientPicker').hidden=key==='clients'
+ $('newClient').hidden=key!=='clients'||!$('newClient').open
+ if(key==='clients')renderDirectory()
+ $('connect').hidden=key!=='connect'
+ $('connect').open=true
  $('newSite').hidden=key!=='sites'
  $('siteLabel').hidden=!['sites','devices'].includes(key)
  $('siteBody').hidden=!['sites','devices'].includes(key)
@@ -231,8 +305,8 @@ function superView(){
  $('companies').replaceChildren()
  if(!companies.length)add($('companies'),'p','Cria a primeira empresa para começar.')
  for(const c of companies){
- const d=add($('companies'),'details','')
- add(d,'summary',c.name+' · '+c.active+' de '+c.total+' ativas · '+money(c.amount))
+ const d=add($('companies'),'section','','sheet')
+ add(d,'h3',c.name+' · '+c.active+' de '+c.total+' ativas · '+money(c.amount))
  add(d,'p',c.email+' · '+(c.invited?'Convite enviado':'Convite pendente'))
  add(d,'p','Tarifa por instalação · '+money(c.price))
  const form=add(d,'form','');form.id='price-'+c.id
@@ -322,7 +396,7 @@ task('invite',async()=>{
 })
 task('client',async()=>{
  const {id}=await call('client',{name:$('clientName').value,email:$('clientEmail').value})
- $('client').reset();await home({client:id});notice('Cliente criado. Autoriza a conta Aqara desta pessoa.')
+ $('lookup').value='';$('client').reset();await home({client:id});notice('Cliente criado. Autoriza a conta Aqara desta pessoa.')
 })
 task('clients',async()=>{await clientView();panel(view);notice()})
 task('sites',async()=>{siteView();showPlan();notice()})
@@ -463,8 +537,8 @@ function siteTools(box,house,sensors,ctx){
  const undo=[]
  for(const d of sensors){
  const findPin=()=>plan.flatMap(r=>r.pins).find(p=>p.id===d.id)
- const config=add(panel,'details','')
- add(config,'summary','Calibrar posição · FP2 '+d.slot+' · '+d.room)
+ const config=add(panel,'section','','sheet')
+ add(config,'h3','Calibrar posição · FP2 '+d.slot+' · '+d.room)
  add(config,'p','Posiciona o sensor na planta. Com uma pessoa de cada vez, regista X e Y nos três cantos indicados da divisão. Usa Atualizar leituras em cada canto. Aplica e guarda a planta.')
  const fields=[]
  for(const corner of ['Superior esquerdo','Superior direito','Inferior esquerdo']){
@@ -477,7 +551,7 @@ function siteTools(box,house,sensors,ctx){
  fields.push(field)
  }
  }
- config.ontoggle=()=>{if(config.open)fields.forEach((field,i)=>field.value=findPin()?.axes?.[i]??'')}
+ fields.forEach((field,i)=>field.value=findPin()?.axes?.[i]??'')
  action(config,'Aplicar calibração',()=>{
  const pin=findPin(),axes=fields.map(field=>field.valueAsNumber)
  if(!pin)throw Error('Posiciona primeiro o FP2.')
@@ -508,13 +582,13 @@ function siteTools(box,house,sensors,ctx){
  action(tools,'Desfazer',()=>{mode='';if(undo.length)plan.splice(0,plan.length,...undo.pop());draw()})
  action(tools,'Redesenhar',()=>{undo.push(structuredClone(plan));plan.length=0;mode='';draw()})
  action(tools,'Guardar planta',async()=>{const saved=structuredClone(plan);await request('layout',{plan:saved});house.floorplan=saved;if(panel.isConnected){showPlan();notice('Planta guardada.')}})
- const family=add(panel,'details','');add(family,'summary','Familiares com acesso')
+ const family=add(panel,'section','','sheet');add(family,'h3','Familiares com acesso')
  const email=add(family,'input','');email.type='email';email.placeholder='E-mail do familiar'
  const list=add(family,'div','')
  async function members(){const data=await request('members');list.replaceChildren();for(const m of data.members)action(list,'Retirar acesso · '+m.email,async()=>{if(confirm('Retirar acesso a '+m.email+'?')){await request('revoke',{email:m.email});await members()}})}
- family.ontoggle=()=>{if(family.open)members().catch(e=>notice(e.message,true))}
+ setTimeout(()=>{if(family.isConnected)members().catch(e=>{if(family.isConnected)notice(e.message,true)})},0)
  for(const [a,title] of [['inviteFamily','Convidar por e-mail'],['grant','Dar acesso a conta existente']])action(family,title,async()=>{if(!email.value||!email.checkValidity())throw Error('Verifica o e-mail.');if(confirm(title+' · '+email.value+' · '+house.name+'?')){await request(a,{email:email.value});email.value='';await members()}})
- if(sensors.length)action(panel,'Ver recursos do FP2',async()=>{const {resources}=await request('catalog',{sensor:sensors[0].id});const d=add(panel,'details','');add(d,'summary','Recursos Aqara · '+resources.length);d.open=true;for(const r of resources)add(d,'p',[r.id,r.name,r.description,'Unidade '+r.unit,'Acesso '+r.access].join(' · '))})
+ if(sensors.length)action(panel,'Ver recursos do FP2',async()=>{const {resources}=await request('catalog',{sensor:sensors[0].id});const d=add(panel,'section','','sheet');add(d,'h3','Recursos Aqara · '+resources.length);d.open=true;for(const r of resources)add(d,'p',[r.id,r.name,r.description,'Unidade '+r.unit,'Acesso '+r.access].join(' · '))})
  }
  return (values,points={})=>{states=values;positions=points;if(!start)draw()}
 }
@@ -546,8 +620,8 @@ function fpDetails(card,latest,stamp,previous,key,events,room){
   zones.push(name+' · '+(r.value==='1'?'presença':'ausência')+' · '+when(r))
  }
  if(zones.length){
-  const panel=add(card,'details','')
-  add(panel,'summary','Últimas leituras por zona ('+zones.length+')')
+  const panel=add(card,'section','')
+  add(panel,'b','Últimas leituras por zona ('+zones.length+')')
   for(const z of zones)add(panel,'p',z)
  }else add(card,'small','Sem leituras por zona')
  const pos=latest('4.22.700')
@@ -598,7 +672,7 @@ function showPlan(){
  poll(true)
  }
  add(box,'small','O acompanhamento consulta a Aqara a cada 5 segundos. A posição depende da calibração e do envio de coordenadas pelo FP2.')
- const history=add(box,'details','');add(history,'summary','Histórico de alterações nesta vista')
+ const history=add(box,'section','','sheet');add(history,'h3','Histórico de alterações nesta vista')
  const log=add(history,'div','');log.textContent='Sem alterações desde a abertura.'
  add(history,'small','Alterações observadas enquanto esta vista está aberta. Podem faltar movimentos entre consultas. Não identifica pessoas.')
  const previous=new Map(),events=[]
