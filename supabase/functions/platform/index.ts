@@ -110,6 +110,7 @@ Deno.serve(async req=>{
       const devices=await data(scoped('devices','id,site_id,room,name,slot').order('slot'));
       return ok({role:'admin',name:company.name,clients,sites,devices});
     }
+    if(a==='alerts'&&!family)return ok({alerts:await data(scoped('alerts').order('occurred_at',{ascending:false}).limit(100))});
     if(a==='client'){
       const row=await data(table('clients').insert({company_id:cid,name:clean(input.name),account:normalizeEmail(input.email)}).select('id').single());
       return ok(row);
@@ -145,6 +146,15 @@ Deno.serve(async req=>{
     }
     const site=await data(scoped('sites').eq('client_id',c.id).eq('id',input.site).maybeSingle());
     if(!site)return reply(403,{});
+    if(a==='contacts'&&!family){
+      assertZ(Array.isArray(input.contacts)&&input.contacts.length<=8);
+      const contacts=input.contacts.map((v:any)=>{
+        assertZ(typeof v?.phone==='string'&&/^\+?[\d ()-]{3,30}$/.test(v.phone)&&v.phone.replace(/\D/g,'').length>=3);
+        return {name:clean(v.name,90),phone:v.phone.trim()};
+      });
+      await data(table('sites').update({emergency_contacts:contacts}).eq('id',site.id).eq('company_id',cid));
+      return ok({contacts});
+    }
     if(a==='members')return ok({members:await data(table('family').select('email').eq('site_id',site.id))});
     if(['grant','inviteFamily','revoke'].includes(a)){
       const email=normalizeEmail(input.email);
@@ -246,6 +256,14 @@ Deno.serve(async req=>{
         rows.push(...more.filter((r:any)=>extra.includes(r.resourceId)));
         ids.push(...extra);
       }catch{ /* Keep the basic presence and fall readings available. */ }
+    }
+    if(site.active){
+      const alerts=rows.filter((r:any)=>r.subjectId===sensor.did&&r.resourceId==='4.31.85'&&['1','2'].includes(String(r.value))).flatMap((r:any)=>{
+        const raw=Number(r.timeStamp),time=raw<1e12?raw*1000:raw;
+        if(!Number.isFinite(time)||time<=0||time>Date.now()+60000)return [];
+        return [{company_id:cid,client_id:c.id,site_id:site.id,device_id:sensor.id,room:sensor.room,kind:String(r.value)==='1'?'fall':'suspected',occurred_at:new Date(time).toISOString()}];
+      });
+      if(alerts.length)await data(table('alerts').upsert(alerts,{onConflict:'device_id,kind,occurred_at',ignoreDuplicates:true}));
     }
     return ok({room:sensor.room,readings:rows.filter((r:any)=>r.subjectId===sensor.did&&ids.includes(r.resourceId)&&r.value!=null&&Number(r.timeStamp)>0).map((r:any)=>({id:r.resourceId,time:Number(r.timeStamp),value:String(r.value)}))});
   }catch(e){
