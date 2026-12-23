@@ -1,8 +1,12 @@
+---
+layout: null
+---
 <!doctype html>
 <html lang="pt-PT"><head>
+<meta name="zelar-build" content="{{ site.github.build_revision }}">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://kimqfemzbikhcphwwuax.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://kimqfemzbikhcphwwuax.supabase.co; base-uri 'none'; form-action 'none'">
 <title>Zelar · Administração</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:680px;background:#f3f5ef;color:#143d37;font:16px/1.5 system-ui;padding:20px}header{display:flex;align-items:center;justify-content:space-between;margin:10px 0 24px}strong{font-size:27px;letter-spacing:-1px}main{background:white;border-radius:26px;box-shadow:0 12px 40px #183e3710;overflow:hidden}article{background:#10493f;color:white;padding:28px}h1{font-size:clamp(26px,5vw,36px);line-height:1.2;margin:8px 0}article small{color:#d1f6b6;letter-spacing:2px}section{padding:0 26px 26px}p{margin:10px 0}button,input,select{font:inherit;padding:13px;border-radius:12px;width:100%;margin-top:7px;min-width:0}input,select{border:1px solid #bdcec8;background:white;color:inherit}button{background:#15584c;color:white;font-weight:650;border:0;cursor:pointer;margin-top:16px}button:disabled{opacity:.55}button.alt{background:#e2eee8;color:#12483e}header button{width:auto;margin:0}label{display:block;margin:14px 0 0;font-weight:600}footer,time{color:#49675f;font-size:14px}footer{padding:20px 4px}summary{cursor:pointer;font-weight:650}details{margin-top:20px;border-top:1px solid #dde6df;padding-top:16px}#msg{padding:15px 26px;margin:0;background:#e6f3dd;overflow-wrap:anywhere}#msg:empty{display:none}#msg.bad,.alert{background:#fff0e7;color:#91361c}#rows div{padding:15px;border-radius:14px;margin-top:12px;background:#eef5f1}#rows .alert{background:#fff0e7}b,time{display:block}h2{font-size:21px;overflow-wrap:anywhere}
@@ -30,8 +34,10 @@
 #shade{position:fixed;inset:0;background:#102e2977;z-index:10;margin:0;border-radius:0}
 @media(max-width:850px){.inside main{margin:0 16px}.inside footer,.inside header{margin-left:0}.inside header{padding:0 14px;height:64px}.inside #drawerBtn{display:block;width:auto;margin:0}.sidebar{transform:translateX(-100%);transition:transform .2s}.sidebar.open{transform:none}.inside #crumb{font-size:12px}.workspace-label{margin-top:30px}}
 #realPlan{margin:16px 0;background:white;border-radius:20px;border:1px solid #dce8df;padding:14px;overflow:hidden}#realPlan iframe{border:0;width:100%;height:clamp(310px,46vw,500px);border-radius:16px}#realPlan h2{margin:0 0 10px}#realPlan small{display:block;color:#47675e;margin:6px 0}#signals>div{background:#edf6f1;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}#signals .warn{background:#fff0e7;color:#91361c}#realPlan button{margin-top:6px;padding:9px}#realPlan .actions{display:flex;gap:8px;flex-wrap:wrap}#realPlan button{width:auto}.monitorLayout{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:16px}.monitorMap,.monitorSummary{min-width:0}.monitorSummary{background:#f3f7f5;border-radius:16px;padding:14px}.monitorSummary h3{margin-top:0}@media(max-width:850px){.monitorLayout{grid-template-columns:1fr}}
+#updateNotice:not([hidden]){position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:16px;z-index:10000;max-width:calc(100vw - 32px);padding:12px 16px;background:white;color:#143d37;border:1px solid #abbfb6;border-radius:12px;box-shadow:0 4px 18px #1233}#updateNotice strong{font-size:1rem}#updateNotice button{width:auto;margin:4px 0 4px 8px}
 </style></head>
 <body>
+<div hidden id="updateNotice" role="status"><strong>Nova versão disponível</strong> <button type="button" id="installBuild">Atualizar Zelar</button></div>
 <button id="shade" hidden aria-label="Fechar menu"></button>
 <aside id="sidebar" class="sidebar" hidden><a class="brand" href="index.html"><span class="brand-icon">✦</span> Zelar.</a><div class="workspace-label" id="workspace"></div><nav class="side-nav" id="roleNav" aria-label="Menu do perfil"></nav><div class="sidebar-bottom"><button id="exitSide">↩ Terminar sessão</button></div></aside>
 <header><button id="drawerBtn" aria-controls="sidebar" aria-expanded="false" aria-label="Abrir menu">☰</button><span id="crumb"></span><strong>✳ Zelar</strong><button id="leave" class="alt" hidden>Sair</button></header>
@@ -46,7 +52,7 @@
 <label>Confirmar palavra-passe<input id="repeat" type="password" required minlength="12" autocomplete="new-password"></label>
 <button>Ativar acesso</button></form></section>
 <section id="home" hidden>
-<nav><button class="alt" id="reload">↻ Atualizar</button><span id="who"></span></nav>
+<nav><button class="alt" id="reload">↻ Atualizar dados</button><span id="who"></span></nav>
 <div id="metrics"></div><div id="overviewPlan"></div><div id="viewContent"></div>
 <div id="super" hidden>
 <details id="invitePanel"><summary>＋ Nova empresa gestora</summary>
@@ -698,5 +704,36 @@ if(token){
  $('login').hidden=true;$('activate').hidden=false;$('leave').hidden=false
  $('heading').textContent='Ativar o Zelar';$('intro').textContent='Escolhe uma palavra-passe com pelo menos 12 caracteres.'
 }else if(fragment.has('error'))notice('O link é inválido ou expirou. Pede um novo convite.',true)
+
+const installedBuild = document.querySelector('meta[name="zelar-build"]').content
+let checkingBuild = false
+let lastBuildCheck = 0
+async function checkPublishedBuild(){
+ if(document.hidden || checkingBuild || busy || $('updateNotice').hidden === false || Date.now()-lastBuildCheck<30000)return
+ if(!/^[a-f0-9]{40}$/i.test(installedBuild))return
+ checkingBuild=true
+ lastBuildCheck=Date.now()
+ try{
+  const url=new URL('login.html',location.href)
+  url.searchParams.set('check',String(lastBuildCheck))
+  const response=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(12000)})
+  if(!response.ok)return
+  const match=/<meta name="zelar-build" content="([a-f0-9]{40})">/i.exec(await response.text())
+  if(match && match[1]!==installedBuild){
+   $('updateNotice').hidden=false
+   $('installBuild').onclick=()=>{
+    if(busy)return
+    if(!confirm('Carregar a nova versão? Guarda primeiro as alterações em curso. Poderá ser necessário voltar a entrar.'))return
+    const next=new URL(location.href)
+    next.hash=''
+    next.searchParams.set('v',match[1])
+    location.replace(next.href)
+   }
+  }
+ }catch{}finally{checkingBuild=false}
+}
+setInterval(checkPublishedBuild,60000)
+document.addEventListener('visibilitychange',checkPublishedBuild)
+window.addEventListener('pageshow',checkPublishedBuild)
 </script></body></html>
 
