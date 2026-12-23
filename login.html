@@ -37,6 +37,21 @@ layout: null
 #updateNotice:not([hidden]){position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:16px;z-index:10000;max-width:calc(100vw - 32px);padding:12px 16px;background:white;color:#143d37;border:1px solid #abbfb6;border-radius:12px;box-shadow:0 4px 18px #1233}#updateNotice strong{font-size:1rem}#updateNotice button{width:auto;margin:4px 0 4px 8px}
 .roomBoard{transition:transform .2s}.depth .roomBoard{transform:perspective(1000px) rotateX(18deg);box-shadow:0 12px 0 #c6c4b8}.depth .roomBoard>div{box-shadow:3px 4px 0 #c7c7bc}.actions button[aria-pressed=true]{background:#12664b;color:white}.incidentPopup{position:fixed;right:1rem;top:1rem;z-index:9999;background:white;border-left:5px solid #af412b;border-radius:12px;padding:18px;max-width:min(360px,90vw);box-shadow:0 8px 40px #0003}.emergency{background:white;border-radius:12px;padding:12px;margin:12px 0}.emergency a{display:block;padding:5px}.monitorMap,.monitorSummary{background:white;border:1px solid #dfe8e2;border-radius:16px;padding:12px}
 .countAlert:not(:empty){margin-left:auto;background:#bb3027;color:white;border-radius:20px;padding:2px 9px}.presenceCard,.roomStats{padding:16px;border:1px solid #e1ece6;border-radius:14px;margin-bottom:12px}.presenceCard{background:#e2f8ec}.presenceCard b{font-size:1.35rem}.roomStats progress{width:100%;accent-color:#078751}.monitorSummary{background:#fafcfb}.monitorMap>.actions:first-child{justify-content:center}.monitorLayout{align-items:start}.incidentPopup b{font-size:1.3rem;color:#912d26}.incidentPopup button{min-height:44px}
+
+.monitorMap.depth .roomBoard{transform:perspective(1300px) rotateX(35deg) rotateZ(-7deg);transform-style:preserve-3d;overflow:visible!important;background:none!important;border:none!important;margin:28px 0!important;box-shadow:none}
+.depth .roomBoard>div{transform-style:preserve-3d;overflow:visible!important;border:1px solid #cbb9a5!important;padding:0!important;box-shadow:0 10px 0 #b8a693,0 20px 30px #29221824;background-image:repeating-linear-gradient(90deg,#ffffff22 0 12px,#60442e18 12px 13px),linear-gradient(130deg,#d9bc97,#f6dfc5)!important}
+.depth .roomBoard>div[data-state=p]{outline:3px solid #009b64;outline-offset:-4px}
+.depth .roomBoard>div[data-state=f]{outline:4px solid #c84635;outline-offset:-4px}
+.roomBoard .furnishing{display:none}
+.depth .roomBoard .furnishing{display:block;position:absolute;transform-style:preserve-3d;transform:translateZ(var(--z));background:var(--tone);border-radius:3px;box-shadow:0 5px 8px #46301d27;pointer-events:none}
+.furnishing:before,.furnishing:after{content:'';position:absolute;background:var(--tone);transform-origin:top left}
+.furnishing:before{width:100%;height:var(--h);top:100%;left:0;transform:rotateX(-90deg);filter:brightness(.76)}
+.furnishing:after{width:var(--h);height:100%;left:100%;top:0;transform:rotateY(90deg);filter:brightness(.88)}
+.depth .roomBoard .roomTitle{position:absolute;left:50%;top:42%;transform:translate3d(-50%,-50%,33px) rotateZ(7deg) rotateX(-35deg);background:#fff;border:1px solid #97c5ad;border-radius:10px;padding:5px 9px;max-width:95%;text-align:center;overflow-wrap:anywhere;box-shadow:0 4px 12px #16362e20;font-size:clamp(11px,1vw,15px);font-weight:650}
+.depth [data-state=p] .roomTitle{background:#087c50;color:white}
+.depth [data-state=f] .roomTitle{background:#b33120;color:white}
+.depth .roomBoard>div>span:not(.roomTitle){transform:translate3d(-50%,-50%,42px) rotateX(-35deg)!important;background-color:#fff;border-radius:8px}
+.monitorMap{min-width:0;overflow:hidden}
 </style></head>
 <body>
 <div hidden id="updateNotice" role="status"><strong>Nova versão disponível</strong> <button type="button" id="installBuild">Atualizar Zelar</button></div>
@@ -464,7 +479,45 @@ function locateFP2([a,b,c,d,e,f],point){
  const v=((c-a)*(point.y-b)-(d-b)*(point.x-a))/det
  return u>=0&&u<=1&&v>=0&&v<=1?[100*u,100*v]:null
 }
-function siteTools(box,house,sensors,ctx){
+
+function furnishRoom(tile,name){
+ function block(x,y,w,h,height,tone,base=0){
+ const item=add(tile,'i','','furnishing')
+ item.setAttribute('aria-hidden','true')
+ item.style.cssText='left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%;--z:'+(height+base)+'px;--h:'+height+'px;--tone:'+tone
+ }
+ const kind=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+ block(0,0,100,2,23,'#faf6ee')
+ block(0,2,2,98,23,'#e7ded2')
+ if(/quarto|dormit/.test(kind)){
+ block(44,10,42,61,9,'#a68463')
+ block(45,11,40,59,5,'#fffdfa',9)
+ for(const x of [47,66])block(x,13,16,12,4,'#ede7dd',14)
+ block(45,30,40,40,2,'#b1c8c0',14)
+ block(6,10,16,68,24,'#ede2cd')
+ }else if(/cozinha|copa/.test(kind)){
+ block(5,5,90,18,14,'#f9f6ec')
+ block(5,23,17,56,14,'#f9f6ec')
+ block(31,7,21,13,1,'#474b49',14)
+ block(67,7,18,13,1,'#a1acae',14)
+ block(43,54,39,22,10,'#b68961')
+ for(const x of [46,67])block(x,78,11,11,6,'#e6dbc5')
+ }else if(/banho|wc|sanit/.test(kind)){
+ block(6,7,36,47,3,'#d7e6ea')
+ block(7,53,35,2,18,'#acd5dfaa')
+ block(61,7,31,21,12,'#fcfff9')
+ block(72,59,16,24,7,'#fff')
+ }else if(/sala|estar|living/.test(kind)){
+ block(24,22,52,48,1,'#e8e1cf')
+ block(8,12,23,60,8,'#aebdb6')
+ block(8,12,6,60,9,'#aebdb6',8)
+ for(const y of [14,34,54])block(15,y,15,17,3,'#d7dfd8',8)
+ block(41,36,23,20,7,'#b28256')
+ block(83,18,12,49,7,'#977656')
+ block(88,22,2,41,18,'#33413e',7)
+ }
+}
+function siteTools(box,house,sensors,ctx,setProjection,depth){
  const admin=model.role==='admin',plan=structuredClone(house.floorplan||[])
  const action=(parent,text,fn)=>{const b=add(parent,'button',text,'alt');b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){notice(e.message,true)}finally{b.disabled=false}};return b}
  const request=(action,data={})=>call(action,{...ctx,...data})
@@ -476,11 +529,16 @@ function siteTools(box,house,sensors,ctx){
  const label=add(panel,'small','')
  function rect(node,r){Object.assign(node.style,{position:'absolute',boxSizing:'border-box',left:r.x+'%',top:r.y+'%',width:r.w+'%',height:r.h+'%',border:'2px solid #487569',overflow:'hidden',padding:'4px',fontSize:'12px',background:'#fff'})}
  function draw(){
+ if(mode||!plan.length)setProjection(false)
+ depth.disabled=Boolean(mode)||!plan.length
  board.replaceChildren()
  board.hidden=!plan.length&&!mode
  for(const r of plan){
- const tile=add(board,'div',r.name);rect(tile,r)
+ const tile=add(board,'div','');rect(tile,r)
+ furnishRoom(tile,r.name)
+ add(tile,'span',r.name,'roomTitle')
  const codes=r.pins.map(p=>states[p.id])
+ tile.dataset.state=codes.includes('f')?'f':codes.includes('p')?'p':'u'
  tile.style.background=codes.includes('f')?'#ffd4c7':codes.includes('p')?'#a6ebc6':'#fff'
  for(const p of r.pins){
  const d=sensors.find(d=>d.id===p.id);if(!d)continue
@@ -759,10 +817,11 @@ function showPlan(){
  const tabs=add(map,'div','','actions')
  const flat=add(tabs,'button','Planta 2D','alt'),depth=add(tabs,'button','Planta 3D','alt')
  function setProjection(on){map.classList.toggle('depth',on);flat.setAttribute('aria-pressed',String(!on));depth.setAttribute('aria-pressed',String(on))}
- flat.onclick=()=>setProjection(false);depth.onclick=()=>setProjection(true);setProjection(false)
+ flat.onclick=()=>setProjection(false);depth.onclick=()=>{if(!map.querySelector('.roomBoard')?.style.touchAction.includes('none'))setProjection(true)};setProjection(Boolean(house.floorplan?.length))
  if(!house.floorplan?.length)tabs.hidden=true
+ else add(map,'small','Mobiliário ilustrativo · A edição da planta faz-se em 2D.')
  if(model.role==='admin')emergencyCard(summary,house)
- const paintPlan=siteTools(map,house,sensors,{client,site})
+ const paintPlan=siteTools(map,house,sensors,{client,site},setProjection,depth)
  const presence=add(summary,'section','','presenceCard')
  summary.prepend(presence)
  add(presence,'small','Última presença comunicada')
