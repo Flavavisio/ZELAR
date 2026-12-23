@@ -36,6 +36,7 @@ layout: null
 #realPlan{margin:16px 0;background:white;border-radius:20px;border:1px solid #dce8df;padding:14px;overflow:hidden}#realPlan iframe{border:0;width:100%;height:clamp(310px,46vw,500px);border-radius:16px}#realPlan h2{margin:0 0 10px}#realPlan small{display:block;color:#47675e;margin:6px 0}#signals>div{background:#edf6f1;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}#signals .warn{background:#fff0e7;color:#91361c}#realPlan button{margin-top:6px;padding:9px}#realPlan .actions{display:flex;gap:8px;flex-wrap:wrap}#realPlan button{width:auto}.monitorLayout{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:16px}.monitorMap,.monitorSummary{min-width:0}.monitorSummary{background:#f3f7f5;border-radius:16px;padding:14px}.monitorSummary h3{margin-top:0}@media(max-width:850px){.monitorLayout{grid-template-columns:1fr}}
 #updateNotice:not([hidden]){position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:16px;z-index:10000;max-width:calc(100vw - 32px);padding:12px 16px;background:white;color:#143d37;border:1px solid #abbfb6;border-radius:12px;box-shadow:0 4px 18px #1233}#updateNotice strong{font-size:1rem}#updateNotice button{width:auto;margin:4px 0 4px 8px}
 .roomBoard{transition:transform .2s}.depth .roomBoard{transform:perspective(1000px) rotateX(18deg);box-shadow:0 12px 0 #c6c4b8}.depth .roomBoard>div{box-shadow:3px 4px 0 #c7c7bc}.actions button[aria-pressed=true]{background:#12664b;color:white}.incidentPopup{position:fixed;right:1rem;top:1rem;z-index:9999;background:white;border-left:5px solid #af412b;border-radius:12px;padding:18px;max-width:min(360px,90vw);box-shadow:0 8px 40px #0003}.emergency{background:white;border-radius:12px;padding:12px;margin:12px 0}.emergency a{display:block;padding:5px}.monitorMap,.monitorSummary{background:white;border:1px solid #dfe8e2;border-radius:16px;padding:12px}
+.countAlert:not(:empty){margin-left:auto;background:#bb3027;color:white;border-radius:20px;padding:2px 9px}.presenceCard,.roomStats{padding:16px;border:1px solid #e1ece6;border-radius:14px;margin-bottom:12px}.presenceCard{background:#e2f8ec}.presenceCard b{font-size:1.35rem}.roomStats progress{width:100%;accent-color:#078751}.monitorSummary{background:#fafcfb}.monitorMap>.actions:first-child{justify-content:center}.monitorLayout{align-items:start}.incidentPopup b{font-size:1.3rem;color:#912d26}.incidentPopup button{min-height:44px}
 </style></head>
 <body>
 <div hidden id="updateNotice" role="status"><strong>Nova versão disponível</strong> <button type="button" id="installBuild">Atualizar Zelar</button></div>
@@ -149,6 +150,7 @@ function panel(key){
  for(const [id,icon,label] of items){
  const b=add($('roleNav'),'button','','nav-item'+(key===id?' active':''))
  add(b,'span',icon);add(b,'span',label)
+ if(id==='alerts'){add(b,'span',alertRows.length||'','countAlert').id='alertBadge'}
  if(id===key)b.setAttribute('aria-current','page')
  b.onclick=()=>{notice();panel(id);window.scrollTo(0,0)}
  }
@@ -470,7 +472,7 @@ function siteTools(box,house,sensors,ctx){
  const tools=add(panel,'div','','actions')
  let mode='',start,ghost,states={},positions={}
  const board=add(panel,'div','')
- board.className='roomBoard';board.style.cssText='position:relative;aspect-ratio:4/3;background-color:#f6faf8;background-image:linear-gradient(#dceae4 1px,transparent 1px),linear-gradient(90deg,#dceae4 1px,transparent 1px);background-size:5% 5%;border:1px solid #aac9bd;margin:14px 0;overflow:hidden'
+ panel.prepend(board);board.className='roomBoard';board.style.cssText='position:relative;aspect-ratio:4/3;background-color:#f6faf8;background-image:linear-gradient(#dceae4 1px,transparent 1px),linear-gradient(90deg,#dceae4 1px,transparent 1px);background-size:5% 5%;border:1px solid #aac9bd;margin:14px 0;overflow:hidden'
  const label=add(panel,'small','')
  function rect(node,r){Object.assign(node.style,{position:'absolute',boxSizing:'border-box',left:r.x+'%',top:r.y+'%',width:r.w+'%',height:r.h+'%',border:'2px solid #487569',overflow:'hidden',padding:'4px',fontSize:'12px',background:'#fff'})}
  function draw(){
@@ -609,7 +611,24 @@ function fpDetails(card,latest,stamp,previous,key,events,room){
  }else add(card,'small',latest('4.22.85')?.value==='0'?'Envio de coordenadas desligado':'Sem posição disponível')
 }
 
-const alertSeen=new Set(),alertQueue=[]
+const alertSeen=new Set(),alertQueue=[],sessionAlerts=new Map(),sessionPhones=new Map()
+function trackIncident(house,sensor,readings){
+ if(model.role!=='admin'||!house.active)return
+ const f=readings.filter(x=>x.id==='4.31.85').sort((a,b)=>b.time-a.time)[0]
+ if(!f||!['1','2'].includes(String(f.value)))return
+ const t=f.time<1e12?f.time*1000:Number(f.time)
+ if(!Number.isFinite(t)||t<=0||t>Date.now()+60000)return
+ const kind=String(f.value)==='1'?'fall':'suspected'
+ const id=[sensor.id,kind,t].join(':')
+ if(sessionAlerts.has(id))return
+ sessionAlerts.set(id,{id,site_id:house.id,client_id:house.client_id,device_id:sensor.id,room:sensor.room,kind,occurred_at:new Date(t).toISOString()})
+ if(sessionAlerts.size>200)sessionAlerts.delete(sessionAlerts.keys().next().value)
+ if(Date.now()-t<300000){alertSeen.add(id);alertQueue.push(sessionAlerts.get(id));displayIncident()}
+}
+function refreshBadge(){
+ const badge=$('alertBadge')
+ if(badge)badge.textContent=alertRows.length||''
+}
 let alertRows=[],alertScan=false,alertFailure=''
 function incidentText(row){return row.kind==='fall'?'Queda assinalada':'Suspeita de queda'}
 function incidentHouse(row){return model.sites.find(h=>h.id===row.site_id)}
@@ -636,6 +655,8 @@ function displayIncident(){
 }
 function renderAlerts(area){
  add(area,'h2','Alertas das instalações')
+ add(area,'small','Quedas e suspeitas · Instalações ativas consultadas enquanto esta página está visível.')
+ add(area,'p',alertRows.filter(a=>a.kind==='fall').length+' quedas assinaladas · '+alertRows.filter(a=>a.kind==='suspected').length+' suspeitas')
  if(alertFailure)add(area,'p',alertFailure)
  if(!alertRows.length&&!alertFailure)add(area,'p','Sem ocorrências registadas.')
  for(const row of alertRows){
@@ -654,11 +675,26 @@ async function scanAlerts(){
  for(const sensor of model.devices){
  const house=model.sites.find(h=>h.active&&h.id===sensor.site_id)
  if(!house)continue
- try{await call('read',{client:house.client_id,site:house.id,sensor:sensor.id})}catch{failures++}
+ try{
+ const {readings}=await call('read',{client:house.client_id,site:house.id,sensor:sensor.id})
+ trackIncident(house,sensor,readings)
+ }catch{failures++}
  }
+ const shared=model.sites.some(h=>Array.isArray(h.emergency_contacts))
+ const combined=new Map(sessionAlerts)
+ let synced=false
+ if(shared)try{
  const result=await call('alerts')
- alertRows=result.alerts
+ for(const row of result.alerts){
+ const id=[row.device_id,row.kind,Date.parse(row.occurred_at)].join(':')
+ combined.set(id,{...row,id})
+ }
+ synced=true
+ }catch{}
+ alertRows=Array.from(combined.values()).filter(incidentHouse).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at)).slice(0,100)
+ refreshBadge()
  alertFailure=failures?'Leitura indisponível em '+failures+' equipamento(s).':''
+ if(!synced)alertFailure+=' Histórico limitado a esta sessão.'
  for(const row of [...alertRows].reverse()){
  if(alertSeen.has(row.id))continue
  alertSeen.add(row.id)
@@ -685,16 +721,25 @@ function emergencyCard(parent,house){
  }
  function paint(){
  list.replaceChildren();fields.replaceChildren()
- const contacts=house.emergency_contacts||[]
+ const contacts=house.emergency_contacts||sessionPhones.get(house.id)||[]
  if(!contacts.length)add(list,'p','Sem contactos registados.')
  for(const c of contacts){const a=add(list,'a',c.name+' · '+c.phone);a.href='tel:'+c.phone.replace(/[^+\d]/g,'');field(c)}
  }
+ if(!Array.isArray(house.emergency_contacts))add(box,'small','Contactos temporários neste separador. Ao sair ou recarregar, os números são apagados.')
  paint();add(edit,'button','Adicionar contacto','alt').onclick=()=>{if(fields.children.length<8)field()}
  const save=add(edit,'button','Guardar contactos')
  save.onclick=async()=>{save.disabled=true;try{
  const contacts=Array.from(fields.children,row=>({name:row.children[0].value.trim(),phone:row.children[1].value.trim()}))
  if(contacts.some(c=>!c.name||!/^\+?[\d ()-]{3,30}$/.test(c.phone)))throw Error('Preenche o nome e um telefone válido.')
- const result=await call('contacts',{client:house.client_id,site:house.id,contacts});house.emergency_contacts=result.contacts;paint();edit.open=false;notice('Contactos guardados.')
+ if(Array.isArray(house.emergency_contacts)){
+ const result=await call('contacts',{client:house.client_id,site:house.id,contacts})
+ house.emergency_contacts=result.contacts
+ notice('Contactos guardados.')
+ }else{
+ sessionPhones.set(house.id,contacts)
+ notice('Contactos disponíveis só nesta sessão.')
+ }
+ paint();edit.open=false
  }catch(e){notice(e.message,true)}finally{save.disabled=false}}
 }
 
@@ -705,9 +750,10 @@ function showPlan(){
  const {client,site}=context(),house=model.sites.find(x=>x.id===site&&x.client_id===client)
  if(!house||(view==='overview'&&model.role==='admin'))return
  const sensors=model.devices.filter(d=>d.site_id===site)
+ if(view==='sites')$('installation').prepend($('sitePlan'))
  const box=add($(view==='overview'?'overviewPlan':'sitePlan'),'div','');box.id='realPlan'
  add(box,'small',model.clients.find(c=>c.id===client)?.name+' · '+(house.active?'Ativa':'Inativa'))
- add(box,'h2',house.name+' · Monitorização')
+ add(box,'h2',house.name+' · '+new Date().toLocaleDateString('pt-PT',{dateStyle:'medium'}))
  const layout=add(box,'div','','monitorLayout'),map=add(layout,'div','','monitorMap'),summary=add(layout,'aside','','monitorSummary')
  add(summary,'h3','Estado por divisão')
  const tabs=add(map,'div','','actions')
@@ -717,6 +763,33 @@ function showPlan(){
  if(!house.floorplan?.length)tabs.hidden=true
  if(model.role==='admin')emergencyCard(summary,house)
  const paintPlan=siteTools(map,house,sensors,{client,site})
+ const presence=add(summary,'section','','presenceCard')
+ summary.prepend(presence)
+ add(presence,'small','Última presença comunicada')
+ const currentRoom=add(presence,'b','Sem leitura do sensor')
+ const totals=add(summary,'section','','roomStats')
+ add(totals,'h3','Tempo observado por divisão')
+ const times=add(totals,'div','A aguardar leituras consecutivas.')
+ const daily=add(totals,'p','')
+ const durations=new Map()
+ let lastSample=0,previousRooms=new Set()
+ function updateSummary(states){
+ const now=Date.now(),rooms=new Set(sensors.filter(d=>states[d.id]==='p').map(d=>d.room))
+ currentRoom.textContent=[...rooms].join(' · ')||(Object.values(states).includes('a')?'Sem presença indicada':'Sem leitura de presença')
+ if(lastSample&&now-lastSample<155000){
+ for(const room of rooms)if(previousRooms.has(room))durations.set(room,(durations.get(room)||0)+now-lastSample)
+ }
+ previousRooms=rooms;lastSample=now
+ if(durations.size){
+ times.replaceChildren()
+ const total=[...durations.values()].reduce((a,b)=>a+b,0)
+ for(const [room,elapsed] of durations){
+ add(times,'div',room+' · '+Math.floor(elapsed/60000)+' min '+Math.floor(elapsed/1000%60)+' s')
+ const bar=add(times,'progress','');bar.max=total||1;bar.value=elapsed
+ }
+ }
+ daily.textContent='Estimativa desta vista · '+events.length+' alterações observadas'
+ }
  if(!house.floorplan?.length){
  const frame=frameEl=document.createElement('iframe')
  frame.title='Planta ilustrativa da instalação';frame.setAttribute('sandbox','allow-scripts');frame.src='casa-fp2.html';map.append(frame)
@@ -739,7 +812,7 @@ function showPlan(){
  poll(true)
  }
  add(box,'small','O acompanhamento consulta a Aqara a cada 5 segundos. A posição depende da calibração e do envio de coordenadas pelo FP2.')
- const history=add(box,'details','');history.open=true;add(history,'summary','Histórico de alterações nesta vista')
+ const history=add(map,'details','');history.open=true;add(history,'summary','Histórico de alterações nesta vista')
  const log=add(history,'div','');log.textContent='Sem alterações desde a abertura.'
  add(history,'small','Alterações observadas enquanto esta vista está aberta. Podem faltar movimentos entre consultas. Não identifica pessoas.')
  const previous=new Map(),events=[]
@@ -762,6 +835,7 @@ function showPlan(){
  try{
  const {readings}=await call('read',{client,site,sensor:d.id,detail:true})
  if(ticket!==cycle)return
+ trackIncident(house,d,readings)
  const latest=id=>readings.filter(x=>x.id===id).sort((a,b)=>b.time-a.time)[0]
  const p=latest('3.51.85'),f=latest('4.31.85')
  const stamp=x=>new Date(x.time<1e12?x.time*1000:x.time).toLocaleString('pt-PT')
@@ -787,7 +861,7 @@ function showPlan(){
  else if(!house.floorplan?.length)add(card,'small','Divisão sem posição na planta.')
  }
  if(ticket!==cycle)return
- paintPlan(states,positions);lights=next;signalMap();list.replaceChildren(cards)
+ updateSummary(states);paintPlan(states,positions);lights=next;signalMap();list.replaceChildren(cards)
  status.textContent=(failed?'Falha de leitura · ':'Consulta · ')+new Date().toLocaleTimeString('pt-PT')+(trackingUntil>Date.now()?' · Acompanhamento a cada 5 s':house.active?' · Atualização a cada 2 min com a página visível':'')+' · Último sinal comunicado por divisão.'
  }finally{reading=false;btn.disabled=false;if(ticket===cycle&&house.active){
  const active=trackingUntil>Date.now()
