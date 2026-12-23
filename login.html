@@ -35,6 +35,7 @@ layout: null
 @media(max-width:850px){.inside main{margin:0 16px}.inside footer,.inside header{margin-left:0}.inside header{padding:0 14px;height:64px}.inside #drawerBtn{display:block;width:auto;margin:0}.sidebar{transform:translateX(-100%);transition:transform .2s}.sidebar.open{transform:none}.inside #crumb{font-size:12px}.workspace-label{margin-top:30px}}
 #realPlan{margin:16px 0;background:white;border-radius:20px;border:1px solid #dce8df;padding:14px;overflow:hidden}#realPlan iframe{border:0;width:100%;height:clamp(310px,46vw,500px);border-radius:16px}#realPlan h2{margin:0 0 10px}#realPlan small{display:block;color:#47675e;margin:6px 0}#signals>div{background:#edf6f1;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}#signals .warn{background:#fff0e7;color:#91361c}#realPlan button{margin-top:6px;padding:9px}#realPlan .actions{display:flex;gap:8px;flex-wrap:wrap}#realPlan button{width:auto}.monitorLayout{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:16px}.monitorMap,.monitorSummary{min-width:0}.monitorSummary{background:#f3f7f5;border-radius:16px;padding:14px}.monitorSummary h3{margin-top:0}@media(max-width:850px){.monitorLayout{grid-template-columns:1fr}}
 #updateNotice:not([hidden]){position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:16px;z-index:10000;max-width:calc(100vw - 32px);padding:12px 16px;background:white;color:#143d37;border:1px solid #abbfb6;border-radius:12px;box-shadow:0 4px 18px #1233}#updateNotice strong{font-size:1rem}#updateNotice button{width:auto;margin:4px 0 4px 8px}
+.roomBoard{transition:transform .2s}.depth .roomBoard{transform:perspective(1000px) rotateX(18deg);box-shadow:0 12px 0 #c6c4b8}.depth .roomBoard>div{box-shadow:3px 4px 0 #c7c7bc}.actions button[aria-pressed=true]{background:#12664b;color:white}.incidentPopup{position:fixed;right:1rem;top:1rem;z-index:9999;background:white;border-left:5px solid #af412b;border-radius:12px;padding:18px;max-width:min(360px,90vw);box-shadow:0 8px 40px #0003}.emergency{background:white;border-radius:12px;padding:12px;margin:12px 0}.emergency a{display:block;padding:5px}.monitorMap,.monitorSummary{background:white;border:1px solid #dfe8e2;border-radius:16px;padding:12px}
 </style></head>
 <body>
 <div hidden id="updateNotice" role="status"><strong>Nova versão disponível</strong> <button type="button" id="installBuild">Atualizar Zelar</button></div>
@@ -126,7 +127,7 @@ let model={},busy=false
 let view='overview'
 const menus={
  super:[['overview','▦','Visão geral'],['companies','▣','Empresas'],['users','♙','Utilizadores'],['plans','◈','Planos e licenças'],['catalog','◎','Catálogo Aqara'],['health','◉','Estado técnico'],['history','≡','Auditoria']],
- admin:[['overview','▦','Clientes e instalações'],['clients','♡','Clientes'],['sites','⌂','Instalações'],['connect','◉','Aqara Home'],['devices','◎','Equipamentos'],['reports','≡','Relatórios']]
+ admin:[['overview','▦','Clientes e instalações'],['clients','♡','Clientes'],['sites','⌂','Instalações'],['alerts','⚠','Alertas'],['connect','◉','Aqara Home'],['devices','◎','Equipamentos'],['reports','≡','Relatórios']]
 }
 function drawer(open){
  $('sidebar').classList.toggle('open',open)
@@ -175,6 +176,8 @@ function panel(key){
  if(action){const b=add(el,'button',action[0]+' →','alt');b.onclick=action[1]}
  }
  const jump=(name,to)=>[name,()=>panel(to)]
+ if(key==='alerts')renderAlerts(area)
+ if(key==='overview'&&!root)line('Dashboard de alertas','Ocorrências nas instalações',jump('Ver alertas','alerts'))
  if(key==='overview'){
  add(area,'h2',root?'Gestão da plataforma':'Instalações por cliente')
  if(root){
@@ -351,7 +354,7 @@ async function home(pref=context()){
  metrics([['Clientes',model.clients.length],['Instalações',model.sites.length],['Sensores',model.devices.length]])
  choose('clients',model.clients,c=>c.name,pref.client)
  $('newClient').open=!model.clients.length
- panel(view);await clientView(pref.site,pref.sensor);panel(view)
+ panel(view);await clientView(pref.site,pref.sensor);panel(view);setTimeout(scanAlerts,0)
 }
 task('reload',()=>home())
 task('invite',async()=>{
@@ -467,7 +470,7 @@ function siteTools(box,house,sensors,ctx){
  const tools=add(panel,'div','','actions')
  let mode='',start,ghost,states={},positions={}
  const board=add(panel,'div','')
- board.style.cssText='position:relative;aspect-ratio:4/3;background-color:#f6faf8;background-image:linear-gradient(#dceae4 1px,transparent 1px),linear-gradient(90deg,#dceae4 1px,transparent 1px);background-size:5% 5%;border:1px solid #aac9bd;margin:14px 0;overflow:hidden'
+ board.className='roomBoard';board.style.cssText='position:relative;aspect-ratio:4/3;background-color:#f6faf8;background-image:linear-gradient(#dceae4 1px,transparent 1px),linear-gradient(90deg,#dceae4 1px,transparent 1px);background-size:5% 5%;border:1px solid #aac9bd;margin:14px 0;overflow:hidden'
  const label=add(panel,'small','')
  function rect(node,r){Object.assign(node.style,{position:'absolute',boxSizing:'border-box',left:r.x+'%',top:r.y+'%',width:r.w+'%',height:r.h+'%',border:'2px solid #487569',overflow:'hidden',padding:'4px',fontSize:'12px',background:'#fff'})}
  function draw(){
@@ -605,6 +608,96 @@ function fpDetails(card,latest,stamp,previous,key,events,room){
   add(card,'small','Sem posição atual confirmada na planta.')
  }else add(card,'small',latest('4.22.85')?.value==='0'?'Envio de coordenadas desligado':'Sem posição disponível')
 }
+
+const alertSeen=new Set(),alertQueue=[]
+let alertRows=[],alertScan=false,alertFailure=''
+function incidentText(row){return row.kind==='fall'?'Queda assinalada':'Suspeita de queda'}
+function incidentHouse(row){return model.sites.find(h=>h.id===row.site_id)}
+async function inspectIncident(row){
+ if(busy)return
+ $('incidentPopup')?.remove()
+ await openClientSite(row.client_id,row.site_id)
+ if(context().site!==row.site_id)return
+ const contact=$('emergencyContacts')
+ if(contact){
+ const detail=add(contact,'p',incidentText(row)+' · '+row.room+' · '+date(row.occurred_at))
+ contact.prepend(detail);contact.scrollIntoView({block:'center'})
+ }
+ displayIncident()
+}
+function displayIncident(){
+ if(busy||document.hidden||$('incidentPopup')||!alertQueue.length)return
+ const row=alertQueue.shift(),house=incidentHouse(row)
+ if(!house)return
+ const box=add(document.body,'section','','incidentPopup');box.id='incidentPopup';box.setAttribute('role','alert')
+ add(box,'b',incidentText(row));add(box,'p',house.name+' · '+row.room+' · '+date(row.occurred_at))
+ add(box,'button','Abrir instalação e contactos').onclick=()=>inspectIncident(row)
+ add(box,'button','Fechar','alt').onclick=()=>{box.remove();displayIncident()}
+}
+function renderAlerts(area){
+ add(area,'h2','Alertas das instalações')
+ if(alertFailure)add(area,'p',alertFailure)
+ if(!alertRows.length&&!alertFailure)add(area,'p','Sem ocorrências registadas.')
+ for(const row of alertRows){
+ const house=incidentHouse(row);if(!house)continue
+ const item=add(area,'div','','listRow'),copy=add(item,'div','')
+ add(copy,'b',incidentText(row)+' · '+house.name)
+ add(copy,'span',row.room+' · '+date(row.occurred_at))
+ add(item,'button','Abrir instalação','alt').onclick=()=>inspectIncident(row)
+ }
+}
+async function scanAlerts(){
+ if(alertScan||busy||document.hidden||model.role!=='admin')return
+ alertScan=true
+ try{
+ let failures=0
+ for(const sensor of model.devices){
+ const house=model.sites.find(h=>h.active&&h.id===sensor.site_id)
+ if(!house)continue
+ try{await call('read',{client:house.client_id,site:house.id,sensor:sensor.id})}catch{failures++}
+ }
+ const result=await call('alerts')
+ alertRows=result.alerts
+ alertFailure=failures?'Leitura indisponível em '+failures+' equipamento(s).':''
+ for(const row of [...alertRows].reverse()){
+ if(alertSeen.has(row.id))continue
+ alertSeen.add(row.id)
+ const age=Date.now()-Date.parse(row.occurred_at)
+ if(age>=-60000&&age<300000&&incidentHouse(row))alertQueue.push(row)
+ }
+ }catch{alertFailure='Não foi possível atualizar o dashboard de alertas.'}
+ finally{alertScan=false}
+ if(view==='alerts'){const area=$('viewContent');area.replaceChildren();renderAlerts(area)}
+ displayIncident()
+}
+setInterval(scanAlerts,30000)
+document.addEventListener('visibilitychange',scanAlerts)
+function emergencyCard(parent,house){
+ const box=add(parent,'section','','emergency');box.id='emergencyContacts'
+ add(box,'h3','Contactos de emergência')
+ const list=add(box,'div',''),edit=add(box,'details','');add(edit,'summary','Editar contactos')
+ const fields=add(edit,'div','')
+ function field(v={}){
+ const row=add(fields,'div',''),name=add(row,'input',''),phone=add(row,'input','')
+ name.placeholder='Nome ou relação';phone.placeholder='Telefone';phone.type='tel'
+ name.value=v.name||'';phone.value=v.phone||''
+ add(row,'button','Remover','alt').onclick=()=>row.remove()
+ }
+ function paint(){
+ list.replaceChildren();fields.replaceChildren()
+ const contacts=house.emergency_contacts||[]
+ if(!contacts.length)add(list,'p','Sem contactos registados.')
+ for(const c of contacts){const a=add(list,'a',c.name+' · '+c.phone);a.href='tel:'+c.phone.replace(/[^+\d]/g,'');field(c)}
+ }
+ paint();add(edit,'button','Adicionar contacto','alt').onclick=()=>{if(fields.children.length<8)field()}
+ const save=add(edit,'button','Guardar contactos')
+ save.onclick=async()=>{save.disabled=true;try{
+ const contacts=Array.from(fields.children,row=>({name:row.children[0].value.trim(),phone:row.children[1].value.trim()}))
+ if(contacts.some(c=>!c.name||!/^\+?[\d ()-]{3,30}$/.test(c.phone)))throw Error('Preenche o nome e um telefone válido.')
+ const result=await call('contacts',{client:house.client_id,site:house.id,contacts});house.emergency_contacts=result.contacts;paint();edit.open=false;notice('Contactos guardados.')
+ }catch(e){notice(e.message,true)}finally{save.disabled=false}}
+}
+
 function showPlan(){
  const ticket=++cycle
  resumePlan=null;clearTimeout(timer);$('realPlan')?.remove();frameEl=null;lights=[]
@@ -617,6 +710,12 @@ function showPlan(){
  add(box,'h2',house.name+' · Monitorização')
  const layout=add(box,'div','','monitorLayout'),map=add(layout,'div','','monitorMap'),summary=add(layout,'aside','','monitorSummary')
  add(summary,'h3','Estado por divisão')
+ const tabs=add(map,'div','','actions')
+ const flat=add(tabs,'button','Planta 2D','alt'),depth=add(tabs,'button','Planta 3D','alt')
+ function setProjection(on){map.classList.toggle('depth',on);flat.setAttribute('aria-pressed',String(!on));depth.setAttribute('aria-pressed',String(on))}
+ flat.onclick=()=>setProjection(false);depth.onclick=()=>setProjection(true);setProjection(false)
+ if(!house.floorplan?.length)tabs.hidden=true
+ if(model.role==='admin')emergencyCard(summary,house)
  const paintPlan=siteTools(map,house,sensors,{client,site})
  if(!house.floorplan?.length){
  const frame=frameEl=document.createElement('iframe')
