@@ -29,7 +29,8 @@
 .sidebar-bottom{margin-top:auto;border-top:1px solid #ffffff22;padding:20px 0}
 #shade{position:fixed;inset:0;background:#102e2977;z-index:10;margin:0;border-radius:0}
 @media(max-width:850px){.inside main{margin:0 16px}.inside footer,.inside header{margin-left:0}.inside header{padding:0 14px;height:64px}.inside #drawerBtn{display:block;width:auto;margin:0}.sidebar{transform:translateX(-100%);transition:transform .2s}.sidebar.open{transform:none}.inside #crumb{font-size:12px}.workspace-label{margin-top:30px}}
-#realPlan{margin:16px 0;background:white;border-radius:20px;border:1px solid #dce8df;padding:14px;overflow:hidden}#realPlan iframe{border:0;width:100%;height:clamp(310px,46vw,500px);border-radius:16px}#realPlan h2{margin:0 0 10px}#realPlan small{display:block;color:#47675e;margin:6px 0}#signals>div{background:#edf6f1;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}#signals .warn{background:#fff0e7;color:#91361c}#realPlan button{margin-top:6px;padding:9px}#realPlan .actions{display:flex;gap:8px;flex-wrap:wrap}#realPlan button{width:auto}</style></head>
+#realPlan{margin:16px 0;background:white;border-radius:20px;border:1px solid #dce8df;padding:14px;overflow:hidden}#realPlan iframe{border:0;width:100%;height:clamp(310px,46vw,500px);border-radius:16px}#realPlan h2{margin:0 0 10px}#realPlan small{display:block;color:#47675e;margin:6px 0}#signals>div{background:#edf6f1;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}#signals .warn{background:#fff0e7;color:#91361c}#realPlan button{margin-top:6px;padding:9px}#realPlan .actions{display:flex;gap:8px;flex-wrap:wrap}#realPlan button{width:auto}.monitorLayout{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:16px}.monitorMap,.monitorSummary{min-width:0}.monitorSummary{background:#f3f7f5;border-radius:16px;padding:14px}.monitorSummary h3{margin-top:0}@media(max-width:850px){.monitorLayout{grid-template-columns:1fr}}
+</style></head>
 <body>
 <button id="shade" hidden aria-label="Fechar menu"></button>
 <aside id="sidebar" class="sidebar" hidden><a class="brand" href="index.html"><span class="brand-icon">✦</span> Zelar.</a><div class="workspace-label" id="workspace"></div><nav class="side-nav" id="roleNav" aria-label="Menu do perfil"></nav><div class="sidebar-bottom"><button id="exitSide">↩ Terminar sessão</button></div></aside>
@@ -119,7 +120,7 @@ let model={},busy=false
 let view='overview'
 const menus={
  super:[['overview','▦','Visão geral'],['companies','▣','Empresas'],['users','♙','Utilizadores'],['plans','◈','Planos e licenças'],['catalog','◎','Catálogo Aqara'],['health','◉','Estado técnico'],['history','≡','Auditoria']],
- admin:[['overview','▦','Visão geral'],['clients','♡','Clientes'],['sites','⌂','Instalações'],['connect','◉','Aqara Home'],['devices','◎','Equipamentos'],['reports','≡','Relatórios']]
+ admin:[['overview','▦','Clientes e instalações'],['clients','♡','Clientes'],['sites','⌂','Instalações'],['connect','◉','Aqara Home'],['devices','◎','Equipamentos'],['reports','≡','Relatórios']]
 }
 function drawer(open){
  $('sidebar').classList.toggle('open',open)
@@ -169,15 +170,18 @@ function panel(key){
  }
  const jump=(name,to)=>[name,()=>panel(to)]
  if(key==='overview'){
- add(area,'h2',root?'Gestão da plataforma':'Gestão de clientes')
+ add(area,'h2',root?'Gestão da plataforma':'Instalações por cliente')
  if(root){
  line('Empresas gestoras','Convites e preços por instalação',jump('Empresas','companies'))
  line('Instalações ativas','Resumo de faturação',jump('Planos e licenças','plans'))
  }else{
- line('Clientes','Fichas e contas associadas',jump('Clientes','clients'))
- line('Ligação à Aqara','Receber ou validar o código de autorização',jump('Aqara Home','connect'))
- line('Instalações','Preparação e ativação',jump('Instalações','sites'))
- line('Equipamentos','Leitura e programação do FP2',jump('Equipamentos','devices'))
+ if(!model.clients.length)line('Ainda sem clientes','Cria a primeira ficha para adicionar uma instalação.',jump('Criar cliente','clients'))
+ for(const client of model.clients){
+ const sites=model.sites.filter(site=>site.client_id===client.id)
+ add(area,'h3',client.name)
+ if(!sites.length)line('Sem instalações','', ['Criar instalação',()=>openClientSite(client.id)])
+ for(const site of sites)line(site.name,site.active?'Ativa':'Inativa',['Abrir planta',()=>openClientSite(client.id,site.id)])
+ }
  }
  }
  if(['users','plans','history'].includes(key)){
@@ -198,6 +202,21 @@ function panel(key){
  if(key==='devices'&&model.clients.length&&!$('sites').value)line('Sem instalações','Cria uma instalação para este cliente.',jump('Instalações','sites'))
 }
 
+async function openClientSite(clientId,siteId){
+ if(busy)return
+ $('clients').value=clientId
+ choose('sites',model.sites.filter(site=>site.client_id===clientId),site=>site.name,siteId)
+ siteView()
+ panel('sites')
+ busy=true
+ $('home').inert=true
+ try{
+ await clientView(siteId)
+ }catch(error){notice(error.message,true)}
+ finally{busy=false;$('home').inert=false}
+ if(siteId)$('sitePlan').scrollIntoView({block:'start'})
+ else {$('newSite').open=true;$('siteName').focus()}
+}
 function task(id,fn){
  const event=$(id).tagName==='FORM'?'onsubmit':$(id).tagName==='SELECT'?'onchange':'onclick'
  $(id)[event]=async ev=>{
@@ -314,6 +333,7 @@ async function home(pref=context()){
  $('viewContent').replaceChildren()
  const picker=add($('viewContent'),'select','');$('overviewPlan').before($('viewContent'));picker.setAttribute('aria-label','Instalação')
  for(const x of model.sites)picker.add(new Option(x.name,x.id))
+ if(!model.sites.length){picker.hidden=true;showPlan();add($('viewContent'),'p','Ainda não tens instalações partilhadas.');return}
  picker.value=model.sites.some(x=>x.id===pref.site)?pref.site:model.sites[0].id
  picker.onchange=()=>{
  const x=model.sites.find(x=>x.id===picker.value)
@@ -584,23 +604,25 @@ function showPlan(){
  resumePlan=null;clearTimeout(timer);$('realPlan')?.remove();frameEl=null;lights=[]
  if(!['family','admin'].includes(model.role)||!['overview','sites'].includes(view))return
  const {client,site}=context(),house=model.sites.find(x=>x.id===site&&x.client_id===client)
- if(!house)return
+ if(!house||(view==='overview'&&model.role==='admin'))return
  const sensors=model.devices.filter(d=>d.site_id===site)
  const box=add($(view==='overview'?'overviewPlan':'sitePlan'),'div','');box.id='realPlan'
  add(box,'small',model.clients.find(c=>c.id===client)?.name+' · '+(house.active?'Ativa':'Inativa'))
  add(box,'h2',house.name+' · Monitorização')
- const paintPlan=siteTools(box,house,sensors,{client,site})
+ const layout=add(box,'div','','monitorLayout'),map=add(layout,'div','','monitorMap'),summary=add(layout,'aside','','monitorSummary')
+ add(summary,'h3','Estado por divisão')
+ const paintPlan=siteTools(map,house,sensors,{client,site})
  if(!house.floorplan?.length){
  const frame=frameEl=document.createElement('iframe')
- frame.title='Planta ilustrativa da instalação';frame.setAttribute('sandbox','allow-scripts');frame.src='casa-fp2.html';box.append(frame)
- add(box,'small','Planta ilustrativa · ● Presença   ○ Ausência   ⚠ Queda ou suspeita   ? Sem leitura')
+ frame.title='Planta ilustrativa da instalação';frame.setAttribute('sandbox','allow-scripts');frame.src='casa-fp2.html';map.append(frame)
+ add(map,'small','Planta ilustrativa · ● Presença   ○ Ausência   ⚠ Queda ou suspeita   ? Sem leitura')
  }
- const status=add(box,'small',''),list=add(box,'div','');list.id='signals';list.setAttribute('aria-live','polite')
+ const status=add(summary,'small',''),list=add(summary,'div','');list.id='signals';list.setAttribute('aria-live','polite')
  const actions=add(box,'div','','actions')
  if(model.role==='admin'&&view==='overview')add(actions,'button','Abrir instalação','alt').onclick=()=>panel('sites')
  if(model.role==='admin'&&view==='sites')add(actions,'button','Equipamentos','alt').onclick=()=>{$('deviceBody').scrollIntoView({block:'start'});$('deviceBody').focus({preventScroll:true})}
  if(model.role==='admin'&&view==='overview')add(actions,'button','Equipamentos','alt').onclick=()=>panel('devices')
- if(!sensors.length){status.textContent='Sem sensores associados.';return}
+ if(!sensors.length){status.textContent='Sem leitura do sensor. Ainda não há sensores associados a esta instalação.';return}
  const btn=add(actions,'button','Atualizar leituras')
  btn.onclick=()=>poll(true)
  let trackingUntil=0
@@ -612,7 +634,7 @@ function showPlan(){
  poll(true)
  }
  add(box,'small','O acompanhamento consulta a Aqara a cada 5 segundos. A posição depende da calibração e do envio de coordenadas pelo FP2.')
- const history=add(box,'details','');add(history,'summary','Histórico de alterações nesta vista')
+ const history=add(box,'details','');history.open=true;add(history,'summary','Histórico de alterações nesta vista')
  const log=add(history,'div','');log.textContent='Sem alterações desde a abertura.'
  add(history,'small','Alterações observadas enquanto esta vista está aberta. Podem faltar movimentos entre consultas. Não identifica pessoas.')
  const previous=new Map(),events=[]
